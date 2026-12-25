@@ -1,10 +1,10 @@
 # 今天吃啥 数据库设计
 
-> 版本：v0.2\
-> 状态：评审中\
+> 版本：v1.0\
+> 状态：已定稿\
 > 最后更新：2026-12-25\
 > 关联文档：[SDD](./00-sdd-guide.md)、[产品需求](./01-prd.md)、[技术架构](./02-architecture.md)\
-> 评审：Trae 首轮已评审，待关闭复核；Cooper 裁决，Len 定稿。
+> 评审：Trae 首轮评审及复核完成（35 条全部关闭），Cooper 终审通过，Len 于 2026-12-25 确认定稿。
 
 ## 1. 设计约定
 
@@ -36,7 +36,7 @@ MySQL 8 / InnoDB，库 todayeat，utf8mb4。规范名、别名、外部标识使
 
 ## 4. 字段、状态与清理
 
-除原图 7 天为已定规则，以下期限均为建议值待 Len 确认。到期先拒绝业务读取，再按索引分批清理。技术引用按账户与标识联合校验，在事务内维护。不同期限的表独立清理，禁止级联删除已保存快照或未对账账本。
+以下保留期限与清理约束已确认。到期先拒绝业务读取，再按索引分批清理。技术引用按账户与标识联合校验，在事务内维护。不同期限的表独立清理，禁止级联删除已保存快照或未对账账本。
 
 | 表 | 字段、键及状态 | 保留与清理 |
 | --- | --- | --- |
@@ -47,13 +47,13 @@ MySQL 8 / InnoDB，库 todayeat，utf8mb4。规范名、别名、外部标识使
 | 005 | id ID PK，user_id ID，flow_id ID，kind S（RECOGNIZE/GENERATE/RETRY/REPLACE），request_key ID，input_hash H，items_hash H?（最终清单摘要），recognition_id ID?，retry_of ID?（前次生成操作），base_version N，result_id ID? UK，state S（RUNNING/CANDIDATE/DELIVERED/FAILED/TIMEOUT/CANCELLED），received_at T，deadline T，response_at T?，outcome S?，failure_category S?，blocked_scope S?，blocked_by S?，payload JSON?（恢复用候选食材或最终清单），UK(user_id,request_key)。 | 元数据 30 天，清单仅保留当前操作所需，最长 30 分钟后置空。 |
 | 006 | id ID PK，user_id ID，operation_id ID，seq TINYINT UNSIGNED，CHECK(seq IN (1,2))，state S（CHECKED/RESERVED/SENDING/SENT/RELEASED/UNKNOWN/BLOCKED），bucket_day DATE，intent_at T?，sent_at T?，evidence_ref S?，evidence_type S?，evidence_at T?，outcome S?，failure_category S?，blocked_scope S?，blocked_by S?，model S，timing JSON?（分段毫秒），usage_data JSON?，amount DECIMAL(16,6)?，currency CHAR(3)?，price_version S?，validation S?，updated_at T，UK(user_id,operation_id,seq)。已确认发出的终态仍用 SENT，结果在 outcome。 | 终结后 90 天，UNKNOWN 或未释放预扣保留至对账终结再起算。 |
 | 007 | bucket_day DATE，scope S（USER/GLOBAL），owner_id ID（全局用保留的全零 UUID），limit_count N，reserved N=0，sent N=0，PK(bucket_day,scope,owner_id)。 | 窗口结束后 90 天且关联占用已结清方可批删。 |
-| 008 | id ID PK（服务端结果凭据），user_id ID，flow_id ID，operation_id ID UK，base_version N，state S（CANDIDATE/CURRENT/INVALID），final_items JSON，recipe JSON，expires_at T。recipe 含菜名、配料角色与用量、自备标记、顺序步骤和配料引用。 | 签发起建议 30 分钟。保存窗口只适用于 CURRENT，候选仍受 005.deadline 约束。失效立即禁用，清理任务按 expires_at 或 INVALID 每批整行删除；005 另存 result_id 用于归属与过期提示。保存失败不续期，009 独立。 |
+| 008 | id ID PK（服务端结果凭据），user_id ID，flow_id ID，operation_id ID UK，base_version N，state S（CANDIDATE/CURRENT/INVALID），final_items JSON，recipe JSON，expires_at T。recipe 含菜名、配料角色与用量、自备标记、顺序步骤和配料引用。 | 自签发起 30 分钟。保存窗口只适用于 CURRENT，候选仍受 005.deadline 约束。失效立即禁用，清理任务按 expires_at 或 INVALID 每批整行删除；005 另存 result_id 用于归属与过期提示。保存失败不续期，009 独立。 |
 | 009 | user_id ID，result_id ID，final_items JSON，recipe JSON，PK(user_id,result_id)。快照结构同 008，行存在即已保存。 | 内测期间保留，按核实的删除请求或内测结束后 7 天内清理。无图片引用。 |
 | 010 | flow_id ID，event_kind S，reason S（无分类时空串），PK(flow_id,event_kind,reason)。event_kind 取 UPLOAD_START/LIST_SHOWN/CONFIRM/RECIPE_SHOWN/SAVED/RECOGNIZE_START/GENERATE_START/CALL_REQUEST/STAGE_FAIL_RECOGNIZE/STAGE_FAIL_GENERATE/BLOCKED。 | 事件首次写入时间起 90 天后删除。不写用户、内容或凭据。 |
 | 011 | id ID PK，canonical S UK，seed_version S，source VARCHAR(160)，license_note VARCHAR(160)。行存在即启用。 | 全部有效种子随版本保留，变更经评审和迁移。 |
 | 012 | match_name S PK，ingredient_id ID，seed_version S。含规范名自身，因此所有匹配词共享唯一命名空间。 | 同 011，退役词随版本事务更新。 |
 | 013 | ingredient_id ID PK，seed_version S。行存在表示该规范项具有白名单资格。 | 同 011，只按已批准名单变更。 |
-| 014 | correction_id ID PK（审批单幂等键），attempt_id ID，actor_id S，reason S，old_state S，new_state S，old_day DATE，new_day DATE，evidence_ref S，evidence_type S，evidence_at T。创建时间为更正时间。 | 仅追加，与 006 采用相同的结案后 90 天建议期限，按 attempt_id、created_at 建索引。 |
+| 014 | correction_id ID PK（审批单幂等键），attempt_id ID，actor_id S，reason S，old_state S，new_state S，old_day DATE，new_day DATE，evidence_ref S，evidence_type S，evidence_at T。创建时间为更正时间。 | 仅追加，与 006 采用相同的结案后 90 天保留期限，按 attempt_id、created_at 建索引。 |
 | 015 | version S PK，checksum H，state S（STARTED/APPLIED），applied_at T?。 | 随数据库保留，按版本查询，退役时随库归档。 |
 
 **操作与尝试。** 005.RUNNING 为进行中，CANDIDATE 可确认交付，DELIVERED 表示识别成功或结果已确认。FAILED 对应业务失败或主动请求超限，TIMEOUT 对应阶段超时，CANCELLED 表示已取消。006.CHECKED、RESERVED、SENDING、SENT、RELEASED、UNKNOWN 分别对应待检查、已预扣、待发送、已发送、未发送已回滚、发送未知。BLOCKED 表示配额拒绝的未发送终态。003 从 NEW 经上传变成 UPLOADED，识别返回可编辑清单后变成 EDITABLE，重选关闭旧流程为 CLOSED。
@@ -64,7 +64,7 @@ MySQL 8 / InnoDB，库 todayeat，utf8mb4。规范名、别名、外部标识使
 
 **证据与身份。** 证据类型取 OUTBOUND_HANDOFF、PROVIDER_RECEIPT、NOT_SENT。适配器记录可复核的出站交接记录或提供方回执的受控索引键（1–64 位 ASCII 字母、数字、下划线或连字符）与时间；预分配请求号本身不能证明发送。授权值守以 attempt_id、索引键和时间核对 10 所管的证据记录，证据至少覆盖未结案期，不留原始响应。账户查找用 HMAC-SHA-256。轮换时所有实例先支持同一组新旧查找密钥，再统一切换写版本；登录按所有有效版本查找，同事务迁移命中旧版本的账户，唯一键冲突重读并核对归属。禁止旧写实例与新写实例并行开户。无明文可离线重算，旧版本仍有关联账户时保留受控查找能力。
 
-脱敏应用日志建议保留 14 天，由 10 轮转清除。流程留存不足以支持较长的账本对账时，006 的证据引用、日桶键和账户内部 ID 独立可查。禁止将供应商原始响应作为证据正文。
+脱敏应用日志保留 14 天，由 10 轮转清除。流程留存不足以支持较长的账本对账时，006 的证据引用、日桶键和账户内部 ID 独立可查。禁止将供应商原始响应作为证据正文。
 
 ## 5. 索引与事务
 
@@ -79,14 +79,6 @@ MySQL 8 / InnoDB，库 todayeat，utf8mb4。规范名、别名、外部标识使
 
 ## 6. 初始化数据
 
-首版建议由项目组自行整理，依据 02 已确认的十一项规范名录入 011、013：盐、食用油、酱油、醋、料酒、白糖、淀粉、胡椒粉、花椒、辣椒粉、清水。012 将生抽、老抽指向酱油。葱、姜、蒜、新鲜辣椒可作为普通食材，不能列入 013。字典外自由文本仍可精确匹配。
+首版种子清单由项目组自编，按版本记录来源、编制人和许可。依据 02 已确认的十一项规范名录入 011、013，包括盐、食用油、酱油、醋、料酒、白糖、淀粉、胡椒粉、花椒、辣椒粉、清水。012 将生抽、老抽指向酱油。葱、姜、蒜、新鲜辣椒可作为普通食材，不能列入 013。字典外自由文本仍可精确匹配。
 
-导入前由 Len 核对种子清单的编制人、来源、使用许可和版本。导入程序先检查归一后的名称冲突、悬空别名及白名单差集，再以稳定标识在单事务按 011 → 012 → 013 写入。相同版本重跑应内容一致；内容变化须新版本。联调前核对十一项与两项别名，模拟失败验证无半批次数据。
-
-### 待确认事项
-
-| 影响 | 建议默认值 | 负责人 | 最晚节点 |
-| --- | --- | --- | --- |
-| 隐私、排障与对账窗口 | 按 §4 各期限，未结清占用延长至对账完成 | Len | 03 定稿前 |
-| 种子许可与可重复导入 | 项目自编、版本化来源记录，联调前导入 | Len | 03 定稿前确认来源及许可 |
-| 会话与结果恢复窗口 | 会话 24 小时、结果 30 分钟，与 04 联审 | Len | 03 定稿前确认存储支持，04 定稿前定值 |
+在联调前完成导入，并核对版本记录及使用许可。导入程序先检查归一后的名称冲突、悬空别名及白名单差集，再以稳定标识在单事务按 011 → 012 → 013 写入。相同版本重跑应内容一致；内容变化须新版本。联调前核对十一项与两项别名，模拟失败验证无半批次数据。

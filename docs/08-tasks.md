@@ -3,7 +3,7 @@
 > 版本：v1.1\
 > 状态：已定稿\
 > 最后更新：2026-12-25\
-> 评审：Trae 完成首轮评审与关闭复核，08 的两处补改已完成。Cooper 终审通过，Len 于 2026-12-25 确认定稿。 整合评审按 Cooper 裁决修订，待 Trae 复核。\
+> 评审：Trae 完成首轮评审与关闭复核，08 的两处补改已完成。Cooper 终审通过，Len 于 2026-12-25 确认定稿。 整合评审按 Cooper 裁决修订，Trae 复核已关闭（INT-001 至 INT-012）。\
 > 关联文档：[SDD](./00-sdd-guide.md)、[产品需求](./01-prd.md)、[架构](./02-architecture.md)、[库表](./03-database.md)、[接口](./04-api.md)、[后端](./05-backend-standards.md)、[小程序](./06-miniapp-standards.md)、[管理端](./07-admin-standards.md)、[验收](./09-testing-acceptance.md)、[部署运维](./10-deployment-ops.md)
 
 ## 1. 拆解原则

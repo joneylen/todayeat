@@ -6,3 +6,4 @@
 | CHG-002 | 2026-12-25 | Codex | 规范 | 新增 Codex 薄入口，更新 SDD 关联状态，修正 PRD 依赖节点、指标查看和交互引用 | 为架构起草统一文档引用和交付节点 | AGENTS.md、00-sdd-guide.md、01-prd.md | 已关闭 |
 | CHG-003 | 2026-12-25 | Codex | 规范 | 更新 02 模板的同步或异步选型规则 | 落实 Cooper 对 Phase 1 同步方案的裁决 | 00-sdd-guide.md §11、02-architecture.md | 已关闭 |
 | CHG-004 | 2026-12-25 | Codex | 规范 | 写入 Len 确认的四项规则，发布架构 v1.0 并处理 REV-025 文档状态遗留 | 落实交叉评审结论及负责人定稿确认 | 02-architecture.md、00-sdd-guide.md 头部、CHG-002、CHG-003 | 已关闭 |
+| CHG-005 | 2026-12-25 | Codex | 规范 | 定稿 03、04、05 并更新 SDD 头部关联文档状态 | 落实 Trae 关闭复核、Cooper 终审及 Len 对 D-06 至 D-10 的确认 | 03-database.md、04-api.md、05-backend-standards.md、00-sdd-guide.md 头部 | 已关闭 |

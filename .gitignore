@@ -1,0 +1,27 @@
+# 本地环境与敏感配置
+.env
+.env.*
+!.env.example
+
+# 临时任务入口与截图
+.agent-reviews/inbox/
+.screenshots/
+
+# 构建产物与依赖
+target/
+build/
+dist/
+node_modules/
+miniprogram_npm/
+
+# IDE 与系统文件
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# 日志与本地覆盖
+*.log
+logs/
+deploy/docker-compose.override.yml

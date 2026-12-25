@@ -1,0 +1,94 @@
+name: todayeat-dev
+
+services:
+  # JDK 21 + Maven 3.9 工具链（项目源码挂载到 /workspace）
+  java:
+    image: maven:3.9-eclipse-temurin-21
+    container_name: todayeat-java
+    working_dir: /workspace
+    command: ["sleep", "infinity"]
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      - ..:/workspace
+      - maven-repo:/root/.m2
+    tty: true
+    stdin_open: true
+    restart: unless-stopped
+    networks:
+      - todayeat
+
+  # Node.js 22 LTS（TypeScript 小程序/管理端工具链）
+  node:
+    image: node:22-bookworm-slim
+    container_name: todayeat-node
+    working_dir: /workspace
+    command: ["tail", "-f", "/dev/null"]
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      - ..:/workspace
+      - npm-cache:/root/.npm
+    tty: true
+    stdin_open: true
+    restart: unless-stopped
+    networks:
+      - todayeat
+
+  # MySQL 8（业务库，仅本机回环地址暴露）
+  mysql:
+    image: mysql:8.4
+    container_name: todayeat-mysql
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-todayeat_root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-todayeat}
+      MYSQL_USER: ${MYSQL_USER:-todayeat}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-todayeat}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - todayeat
+
+  # Redis 7（本地开发缓存/临时数据，仅本机回环地址暴露）
+  redis:
+    image: redis:7-alpine
+    container_name: todayeat-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks:
+      - todayeat
+
+volumes:
+  maven-repo:
+  npm-cache:
+  mysql-data:
+  redis-data:
+
+networks:
+  todayeat:
+    driver: bridge

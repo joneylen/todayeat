@@ -1,10 +1,10 @@
 # 今天吃啥 数据库设计
 
-> 版本：v0.1\
+> 版本：v0.2\
 > 状态：评审中\
 > 最后更新：2026-12-25\
 > 关联文档：[SDD](./00-sdd-guide.md)、[产品需求](./01-prd.md)、[技术架构](./02-architecture.md)\
-> 评审：Trae 待评审，Cooper 裁决，Len 定稿。
+> 评审：Trae 首轮已评审，待关闭复核；Cooper 裁决，Len 定稿。
 
 ## 1. 设计约定
 
@@ -31,6 +31,8 @@ MySQL 8 / InnoDB，库 todayeat，utf8mb4。规范名、别名、外部标识使
 | TBL-011 ingredient | 食材规范名 | REQ-003、REQ-004 |
 | TBL-012 ingredient_alias | 规范名及别名匹配入口 | REQ-003、REQ-004 |
 | TBL-013 seasoning | 白名单成员 | REQ-004 |
+| TBL-014 ledger_correction | 按证据更正尝试归属与状态 | REQ-006 |
+| TBL-015 schema_version | 受控 SQL 的执行记录 | 技术支撑，02 §2、05 迁移门禁 |
 
 ## 4. 字段、状态与清理
 
@@ -38,19 +40,29 @@ MySQL 8 / InnoDB，库 todayeat，utf8mb4。规范名、别名、外部标识使
 
 | 表 | 字段、键及状态 | 保留与清理 |
 | --- | --- | --- |
-| 001 | id ID PK，app_id S，openid_lookup H（服务端带密钥摘要，支持相等查找），UK(app_id,openid_lookup)。有效账户以行存在表示。 | 内测期间保留，经核实的删除请求或内测结束后 7 天内按 10 清理。 |
+| 001 | id ID PK，app_id S，openid_lookup H（服务端带密钥摘要，支持相等查找），lookup_key_version N，UK(app_id,lookup_key_version,openid_lookup)。有效账户以行存在表示。 | 内测期间保留，经核实的删除请求或内测结束后 7 天内按 10 清理。 |
 | 002 | token_hash H PK，user_id ID，expires_at T，revoked_at T?。有效条件为未撤销且未到期。 | 固定 24 小时有效，到期或撤销后次日批删。 |
 | 003 | id ID PK（客户端选图时生成，全局唯一），user_id ID，state S（NEW/UPLOADED/EDITABLE/CLOSED），last_recognition_id ID?，recognition_ms N?，active_op_id ID?，current_result_id ID?，version N=0，updated_at T。当前结果可在流程已关闭后自然过期。 | 最后活动后 30 天批删，已保存结果独立保留。 |
 | 004 | flow_id ID PK，object_key VARCHAR(255)? UK，file_hash H，mime S，byte_size N，uploaded_at T，expires_at T，state S（READY/DELETE_PENDING/DELETED）。 | 上传成功起 7 天禁读，删除对象确认后置空键并保留清理状态至流程清除。删除失败保留键重试，扫描孤立对象。 |
-| 005 | id ID PK，user_id ID，flow_id ID，kind S（RECOGNIZE/GENERATE/RETRY/REPLACE），request_key ID，input_hash H，base_version N，state S（RUNNING/CANDIDATE/DELIVERED/FAILED/TIMEOUT/CANCELLED），received_at T，deadline T，response_at T?，outcome S?，payload JSON?（恢复用候选食材或最终清单），UK(user_id,request_key)。 | 元数据 30 天，清单仅保留当前操作所需，最长 30 分钟后置空。 |
-| 006 | id ID PK，user_id ID，operation_id ID，seq TINYINT UNSIGNED（1 或 2），state S（CHECKED/RESERVED/SENDING/SENT/RELEASED/UNKNOWN），bucket_day DATE，intent_at T?，sent_at T?，evidence_ref S?，outcome S?，model S，timing JSON?（分段毫秒），usage_data JSON?，amount DECIMAL(16,6)?，currency CHAR(3)?，price_version S?，validation S?，updated_at T，UK(user_id,operation_id,seq)。已确认发出的终态仍用 SENT，结果在 outcome。 | 终结后 90 天，UNKNOWN 或未释放预扣保留至对账终结再起算。 |
+| 005 | id ID PK，user_id ID，flow_id ID，kind S（RECOGNIZE/GENERATE/RETRY/REPLACE），request_key ID，input_hash H，items_hash H?（最终清单摘要），recognition_id ID?，retry_of ID?（前次生成操作），base_version N，result_id ID? UK，state S（RUNNING/CANDIDATE/DELIVERED/FAILED/TIMEOUT/CANCELLED），received_at T，deadline T，response_at T?，outcome S?，failure_category S?，blocked_scope S?，blocked_by S?，payload JSON?（恢复用候选食材或最终清单），UK(user_id,request_key)。 | 元数据 30 天，清单仅保留当前操作所需，最长 30 分钟后置空。 |
+| 006 | id ID PK，user_id ID，operation_id ID，seq TINYINT UNSIGNED，CHECK(seq IN (1,2))，state S（CHECKED/RESERVED/SENDING/SENT/RELEASED/UNKNOWN/BLOCKED），bucket_day DATE，intent_at T?，sent_at T?，evidence_ref S?，evidence_type S?，evidence_at T?，outcome S?，failure_category S?，blocked_scope S?，blocked_by S?，model S，timing JSON?（分段毫秒），usage_data JSON?，amount DECIMAL(16,6)?，currency CHAR(3)?，price_version S?，validation S?，updated_at T，UK(user_id,operation_id,seq)。已确认发出的终态仍用 SENT，结果在 outcome。 | 终结后 90 天，UNKNOWN 或未释放预扣保留至对账终结再起算。 |
 | 007 | bucket_day DATE，scope S（USER/GLOBAL），owner_id ID（全局用保留的全零 UUID），limit_count N，reserved N=0，sent N=0，PK(bucket_day,scope,owner_id)。 | 窗口结束后 90 天且关联占用已结清方可批删。 |
-| 008 | id ID PK（服务端结果凭据），user_id ID，flow_id ID，operation_id ID UK，base_version N，state S（CANDIDATE/CURRENT/INVALID），ingredients JSON，recipe JSON，expires_at T。recipe 含菜名、配料角色与用量、自备标记、顺序步骤和配料引用。 | 签发起 30 分钟。切换时原版本失效，到期删除正文；保存失败不续期。 |
-| 009 | user_id ID，result_id ID，ingredients JSON，recipe JSON，PK(user_id,result_id)。快照结构同 008，行存在即已保存。 | 内测期间保留，按核实的删除请求或内测结束后 7 天内清理。无图片引用。 |
+| 008 | id ID PK（服务端结果凭据），user_id ID，flow_id ID，operation_id ID UK，base_version N，state S（CANDIDATE/CURRENT/INVALID），final_items JSON，recipe JSON，expires_at T。recipe 含菜名、配料角色与用量、自备标记、顺序步骤和配料引用。 | 签发起建议 30 分钟。保存窗口只适用于 CURRENT，候选仍受 005.deadline 约束。失效立即禁用，清理任务按 expires_at 或 INVALID 每批整行删除；005 另存 result_id 用于归属与过期提示。保存失败不续期，009 独立。 |
+| 009 | user_id ID，result_id ID，final_items JSON，recipe JSON，PK(user_id,result_id)。快照结构同 008，行存在即已保存。 | 内测期间保留，按核实的删除请求或内测结束后 7 天内清理。无图片引用。 |
 | 010 | flow_id ID，event_kind S，reason S（无分类时空串），PK(flow_id,event_kind,reason)。event_kind 取 UPLOAD_START/LIST_SHOWN/CONFIRM/RECIPE_SHOWN/SAVED/RECOGNIZE_START/GENERATE_START/CALL_REQUEST/STAGE_FAIL_RECOGNIZE/STAGE_FAIL_GENERATE/BLOCKED。 | 事件首次写入时间起 90 天后删除。不写用户、内容或凭据。 |
 | 011 | id ID PK，canonical S UK，seed_version S，source VARCHAR(160)，license_note VARCHAR(160)。行存在即启用。 | 全部有效种子随版本保留，变更经评审和迁移。 |
 | 012 | match_name S PK，ingredient_id ID，seed_version S。含规范名自身，因此所有匹配词共享唯一命名空间。 | 同 011，退役词随版本事务更新。 |
 | 013 | ingredient_id ID PK，seed_version S。行存在表示该规范项具有白名单资格。 | 同 011，只按已批准名单变更。 |
+| 014 | correction_id ID PK（审批单幂等键），attempt_id ID，actor_id S，reason S，old_state S，new_state S，old_day DATE，new_day DATE，evidence_ref S，evidence_type S，evidence_at T。创建时间为更正时间。 | 仅追加，与 006 采用相同的结案后 90 天建议期限，按 attempt_id、created_at 建索引。 |
+| 015 | version S PK，checksum H，state S（STARTED/APPLIED），applied_at T?。 | 随数据库保留，按版本查询，退役时随库归档。 |
+
+**操作与尝试。** 005.RUNNING 为进行中，CANDIDATE 可确认交付，DELIVERED 表示识别成功或结果已确认。FAILED 对应业务失败或主动请求超限，TIMEOUT 对应阶段超时，CANCELLED 表示已取消。006.CHECKED、RESERVED、SENDING、SENT、RELEASED、UNKNOWN 分别对应待检查、已预扣、待发送、已发送、未发送已回滚、发送未知。BLOCKED 表示配额拒绝的未发送终态。003 从 NEW 经上传变成 UPLOADED，识别返回可编辑清单后变成 EDITABLE，重选关闭旧流程为 CLOSED。
+
+**终态和分类。** 005、006 的 outcome 取 SUCCESS、FAILURE、TIMEOUT、CANCELLED、BLOCKED，未得结论时为空。failure_category 取 MODEL、NETWORK、VALIDATION、STORAGE、TIMEOUT、QUOTA、CANCELLED，成功或进行中为空。006.validation 取 PASS、SCHEMA、ELIGIBILITY、STEP_CLOSURE、TEXT_REFERENCE，未校验为空。额度拒绝时 006 置 BLOCKED、outcome=BLOCKED、failure_category=QUOTA。两表同步记录 blocked_scope=USER/GLOBAL（同时耗尽选 USER）、blocked_by=USER_CALL/INTERNAL_RETRY，其余情况两字段为空。主动被挡时 005.FAILED/outcome=BLOCKED，只写 010.BLOCKED，reason 取 USER 或 GLOBAL，对外 429。内部重试被挡时 005.FAILED/outcome=FAILURE，只写对应阶段失败，reason=QUOTA，对外 502。模型、网络、校验、存储的最终阶段失败以相同 failure_category 作 reason，对外 502；阶段超时 reason=TIMEOUT，对外 504。取消不计阶段失败，正常事件 reason 为空串。每个事件在操作终态事务内幂等写入。
+
+**幂等与恢复。** input_hash 对定序 UTF-8 JSON 数组 [flow_id,kind,recognition_id,retry_of,base_version,source_result_id,final_items] 取 SHA-256，无值用 null，UUID 用小写标准表示。final_items 按 04 去首尾空白并稳定去重，保持提交顺序与可见文本。客户端耗时不参与摘要。items_hash 单独对同一清单数组取摘要。005.retry_of 必须指向同账户、同流程、同识别、同清单摘要的失败或超时生成操作；清单正文清除后仍可用新提交清单比对摘要，但识别操作须在有效期内。关联记录已清理则拒绝重试。F 唯一键冲突后重读归属，跨账户返回 RESOURCE_UNAVAILABLE；同账户同输入复用，换图占用旧 F 返回 KEY_CONFLICT。008、009 的 final_items 是用户最终确认的清单，recipe.ingredients 是含角色、用量及需自备标记的配料表。
+
+**证据与身份。** 证据类型取 OUTBOUND_HANDOFF、PROVIDER_RECEIPT、NOT_SENT。适配器记录可复核的出站交接记录或提供方回执的受控索引键（1–64 位 ASCII 字母、数字、下划线或连字符）与时间；预分配请求号本身不能证明发送。授权值守以 attempt_id、索引键和时间核对 10 所管的证据记录，证据至少覆盖未结案期，不留原始响应。账户查找用 HMAC-SHA-256。轮换时所有实例先支持同一组新旧查找密钥，再统一切换写版本；登录按所有有效版本查找，同事务迁移命中旧版本的账户，唯一键冲突重读并核对归属。禁止旧写实例与新写实例并行开户。无明文可离线重算，旧版本仍有关联账户时保留受控查找能力。
 
 脱敏应用日志建议保留 14 天，由 10 轮转清除。流程留存不足以支持较长的账本对账时，006 的证据引用、日桶键和账户内部 ID 独立可查。禁止将供应商原始响应作为证据正文。
 
@@ -58,10 +70,12 @@ MySQL 8 / InnoDB，库 todayeat，utf8mb4。规范名、别名、外部标识使
 
 除上表主键和唯一键外，002 建 (user_id)、(expires_at)，003 建 (user_id,updated_at)、(updated_at)，004 建 (state,expires_at)，005 建 (flow_id,state)、(deadline)，006 建 (state,updated_at)、(bucket_day,user_id)，007 以主键日期前缀清理，008 建 (flow_id,state)、(expires_at)，009 建 (user_id,created_at)，010 建 (event_kind,created_at,flow_id)，012 建 (ingredient_id)。001、011、013 的等值匹配使用已列键。按日期统计以各事件首次发生日为准，流程跨日漏斗按开始上传日圈选同一批流程。
 
-1. 按 005 的账户及请求键抢占操作，再以 006 唯一键插入或取回尝试。同键不同输入拒绝。每次计数事务先锁尝试行，再按日期升序、同日 USER 后 GLOBAL 的顺序逐行初始化并 SELECT FOR UPDATE 锁定桶。桶缺失时以唯一主键执行并发安全插入，配额配置缺失拒绝发送。
-2. 两桶均满足 reserved + sent < limit_count 时同事务各加一 reserved，并更新 CHECKED → RESERVED。否则两桶不动并记录拒绝原因。领取发送权时复查截止与日期，跨日锁齐新旧桶，释放旧预扣并尝试新预扣；新日不足则提交释放并标记 RELEASED。条件更新 RESERVED → SENDING 恰好一行才可在提交后发送。
-3. 有发送证据时同事务将两桶 reserved 各减一、sent 各加一，置 SENT。证明未发送只释放一次。SENDING 宕机或证据不明转 UNKNOWN，保留两桶占用，禁止重发。确知实际发送日期不同时按同一锁序归集到实际日，记录更正；归属不明保持 UNKNOWN。计数不能为负。死锁只重试未提交的本地事务。
+1. 按 005 的账户及请求键抢占操作，再以 006 唯一键插入或取回尝试。同键不同输入拒绝。涉及多表时只锁所需行，统一按 003 → 005 → 006 → 007。每次计数事务先锁尝试行，再按日期升序、同日 USER 后 GLOBAL 的顺序逐行初始化并 SELECT FOR UPDATE 锁定桶。桶缺失时以唯一主键执行并发安全插入，按上海业务日选择同一生效版本的额度配置，建桶时冻结 limit_count。当日改配置次日生效，包括当日首次创建的个人桶。配置缺失拒绝发送。
+2. 两桶均满足 reserved + sent < limit_count 时同事务各加一 reserved，并更新 CHECKED → RESERVED。否则两桶不动，按 §4 提交拦截终态、分类与事件。领取发送权时复查截止与日期，跨日锁齐新旧桶，释放旧预扣并尝试新预扣；新日不足则提交释放并标记 BLOCKED，按 §4 记录拦截。条件更新 RESERVED → SENDING 恰好一行才可在提交后发送。
+3. 有发送证据时同事务将两桶 reserved 各减一、sent 各加一，置 SENT。证明未发送只释放一次。SENDING 宕机或证据不明转 UNKNOWN，保留两桶占用，禁止重发。确知实际发送日期不同时按同一锁序归集到实际日，同步追加 014；归属不明保持 UNKNOWN。计数不能为负。死锁只重试未提交的本地事务。
 4. 交付及保存锁同一 003 行。确认交付校验 active_op_id、截止和 base_version 后切换 current_result_id 并递增 version。重复确认读取原操作状态。保存先查同账户 009，再核验当前 008；插入 009 与 SAVED 事件同事务。唯一键碰撞返回该账户已有记录，更新版本不能使旧结果被首次保存。
+
+006 增建 (bucket_day,state,user_id)，005 对 result_id 的唯一索引支持本人过期定位。日桶删除须同时满足留存期已满、reserved=0、对应日及范围无 RESERVED/SENDING/UNKNOWN 尝试。014 在锁定 006、按序锁齐相关桶后，同事务记录证据、前后值并更新状态及计数。已确认发送的跨日更正只迁移归属，个人与全局各自跨日合计守恒；UNKNOWN 核实后仅执行一次原预扣的确认或释放。更正记录本身永不产生新调用计次。相同 correction_id 和内容重放返回原结论，异内容拒绝。
 
 ## 6. 初始化数据
 

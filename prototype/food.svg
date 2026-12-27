@@ -1,0 +1,18 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 336 238">
+<defs>
+ <pattern id="cloth" width="22" height="22" patternUnits="userSpaceOnUse"><rect width="22" height="22" fill="#fff9e7"/><path d="M0 6h22M6 0v22" stroke="#efa652" stroke-opacity=".4" stroke-width="10"/></pattern>
+ <radialGradient id="red" cx=".33" cy=".23" r=".8"><stop stop-color="#ff9470"/><stop offset=".53" stop-color="#fa5030"/><stop offset="1" stop-color="#cc351e"/></radialGradient>
+ <radialGradient id="shell" cx=".3" cy=".24" r=".82"><stop stop-color="#fff8d9"/><stop offset=".68" stop-color="#f6c68d"/><stop offset="1" stop-color="#cf8248"/></radialGradient>
+ <g id="egg"><path d="M0-45C-36-45-54 41 0 41S36-45 0-45" fill="url(#shell)"/><path d="M-19-12q3-10 9-15" stroke="#fff7db" stroke-linecap="round" stroke-width="6" fill="none"/></g>
+ <g id="tom"><path d="M0-39C-57-57-70 33-16 43Q4 50 27 39C69 18 51-58 0-39" fill="url(#red)"/><path d="M-33-9q1-7 8-12" stroke="#ffb997" stroke-linecap="round" stroke-width="7" fill="none"/><path d="M0-32Q-8-47-24-46L-9-34Q-27-35-27-26L-6-29L-13-14L3-26L21-16L11-31L30-32Q20-41 6-36L12-50Z" fill="#2a683b"/><path d="M0-32l-5-18" stroke="#508238" stroke-width="6" stroke-linecap="round"/></g>
+</defs>
+<rect width="336" height="238" fill="#f7efd9"/>
+<path d="M-20 127L221 21L366 198L95 305Z" fill="url(#cloth)" transform="rotate(8 168 119)"/>
+<ellipse cx="170" cy="137" rx="129" ry="85" fill="#86521a" opacity=".18"/>
+<ellipse cx="167" cy="126" rx="129" ry="86" fill="#fffdf6" stroke="#fff" stroke-width="4"/>
+<ellipse cx="167" cy="126" rx="116" ry="75" fill="#eee9d7" stroke="#5a8975" stroke-width="3"/>
+<ellipse cx="166" cy="132" rx="110" ry="67" fill="#f9f6ea"/>
+<use href="#egg" transform="translate(189 97) rotate(13)"/><use href="#egg" transform="translate(237 126) rotate(37)"/>
+<use href="#tom" transform="translate(113 109) rotate(-19)"/><use href="#tom" transform="translate(160 151) rotate(19) scale(.93)"/>
+<path d="M22 48V28Q22 20 30 20H50M286 20H306Q314 20 314 28V48M314 190V210Q314 218 306 218H286M50 218H30Q22 218 22 210V190" fill="none" stroke="#23634a" stroke-width="3" stroke-linecap="round"/>
+</svg>

@@ -1,10 +1,10 @@
 # 今天吃啥 接口文档
 
-> 版本：v1.1\
+> 版本：v1.2\
 > 状态：已定稿\
-> 最后更新：2026-12-25\
-> 关联文档：[SDD](./00-sdd-guide.md)、[产品需求](./01-prd.md)、[技术架构](./02-architecture.md)\
-> 评审：Trae 首轮评审及复核完成（35 条全部关闭），Cooper 终审通过，Len 于 2026-12-25 确认定稿。 整合评审按 Cooper 裁决修订，Trae 复核已关闭（INT-001 至 INT-012）。
+> 最后更新：2026-12-27\
+> 关联文档：[SDD](./00-sdd-guide.md)、[产品需求](./01-prd.md)、[技术架构](./02-architecture.md)、[变更记录](./CHANGELOG.md)\
+> 评审：Trae 首轮评审及复核完成（35 条全部关闭），Cooper 终审通过，Len 于 2026-12-25 确认定稿。 整合评审按 Cooper 裁决修订，Trae 复核已关闭（INT-001 至 INT-012）。CHG-008 修订待复核。
 >
 > 数据映射：[数据库设计](./03-database.md)
 
@@ -12,27 +12,28 @@
 
 HTTPS，环境主机由 10 定义，统一前缀 /api/v1。除上传文件外请求与响应均为 UTF-8 JSON。字段名 lowerCamelCase，ID 为 UUID 字符串，时间为 UTC RFC 3339 字符串，毫秒为非负整数。下文 F、O、R 分别代表真实的流程、操作和结果 UUID；示例仅列成功响应的 data 对象。字段默认必填，标「可选」者可省略。
 
-成功响应为 {"code":"OK","requestId":"…","data":{}}，错误为 {"code":"FLOW_CONFLICT","requestId":"…","message":"当前操作状态已变化","retryable":false}。requestId 由服务端生成用于排障。retryable 仅说明临时故障可恢复，模型调用是否新发由幂等键及操作状态决定。所有接口除登录外均要求 Authorization: Bearer <token>。令牌使用不透明随机值，固定有效期为 24 小时，服务端仅存摘要。每次请求校验会话和对象归属。会话过期后同账户重新登录再恢复操作。
+成功响应为 {"code":"OK","requestId":"…","data":{}}，错误为 {"code":"FLOW_CONFLICT","requestId":"…","message":"当前操作状态已变化","retryable":false}。requestId 由服务端生成用于排障。retryable 仅说明临时故障可恢复，模型调用是否新发由幂等键及操作状态决定。所有接口除登录外均要求 Authorization: Bearer <token>。令牌使用不透明随机值，固定有效期为 24 小时，服务端仅存摘要。每次请求校验会话和对象归属。内测环境在认证并解析账户之后校验 10 的开关与批准名单，未准入返回 INTERNAL_ACCESS_DENIED。会话过期后同账户重新登录再恢复操作；该恢复只适用于进程仍在的会话内重登。杀进程或退出小程序后再进不携带中途页上下文。
 
 ### 错误码
 
-错误响应在顶层附带可选 operationId。已受理模型操作的 OP_RUNNING、PERSONAL_LIMIT、GLOBAL_LIMIT、阶段 502/504 均必带该字段；鉴权、格式及受理前冲突错误省略。例：{"code":"GENERATION_TIMEOUT","requestId":"…","operationId":"O","message":"生成超时","retryable":true}。06 以稳定 code 映射页面，message 仅用于脱敏兜底，不承载业务参数；网络中断时用原 Idempotency-Key 重送获取同一操作结论。提交新键的 retryOf 引用该 operationId。示例中的短标识仅用于阅读。
+错误响应在顶层附带可选 operationId。已受理模型操作的 OP_RUNNING、PERSONAL_LIMIT、GLOBAL_LIMIT、阶段 502/504 均必带该字段；鉴权、格式及受理前冲突错误省略。例：{"code":"GENERATION_TIMEOUT","requestId":"…","operationId":"O","message":"生成超时","retryable":true}。06 以稳定 code 映射页面，message 仅用于脱敏兜底，不承载业务参数。预算内网络中断时用原 Idempotency-Key 重送获取同一操作结论。识别、首次生成或换一道超时后，第一次再操作改走 API-009，不得用同键 POST 重送充当核对。提交新键的 retryOf 引用该 operationId。示例中的短标识仅用于阅读。
 
 | HTTP / code | 对外处理与指标 |
 | --- | --- |
 | 400 INVALID_INPUT | 类型、清单数量、名称或版本字段无效，调整输入。 |
 | 401 LOGIN_CODE_INVALID / SESSION_EXPIRED | 重新取得微信 code 或重新登录。 |
+| 403 INTERNAL_ACCESS_DENIED | 已认证账户未获内测准入，或内测开关关闭。停留入口未准入状态，不签发或不继续业务会话能力，无流程、上传、模型或保存写入。 |
 | 503 LOGIN_UNAVAILABLE / SERVICE_UNAVAILABLE | 登录上游暂时不可用或内部服务故障，提示稍后重试。 |
 | 404 RESOURCE_UNAVAILABLE | 无记录或非本人资源，统一提示不可用。 |
-| 409 FLOW_CONFLICT / KEY_CONFLICT / OP_RUNNING | 版本或状态已变化、幂等键输入不一致、原操作尚在处理。最后一种可用原键重送。 |
-| 410 IMAGE_EXPIRED / RESULT_EXPIRED | 重拍或重选创建新流程，或保留当前显示并提示重新生成。 |
+| 409 FLOW_CONFLICT / KEY_CONFLICT / OP_RUNNING | 版本或状态已变化、幂等键输入不一致、原操作尚在处理。最后一种可用原键重送。同一流程已有进行中的识别时，不同键的新识别返回 FLOW_CONFLICT。 |
+| 410 IMAGE_EXPIRED / RESULT_EXPIRED | 原图过期则重拍或重选创建新流程。结果过期则回确认页，按最终确认清单和原图有效性恢复。 |
 | 413 IMAGE_TOO_LARGE / 415 IMAGE_UNSUPPORTED | 体积或像素超限／格式或解码失败，重新选图。 |
 | 503 UPLOAD_FAILED / SAVE_FAILED | 保留原流程或结果，原键重试。 |
 | 429 PERSONAL_LIMIT / GLOBAL_LIMIT | 用户主动调用被拦，按流程和类别去重进入超限率，同时耗尽优先个人。 |
 | 502 RECOGNITION_FAILED / GENERATION_FAILED | 对应阶段失败。模型故障、校验失败、内部重试被配额拦截均在服务端记录原因，后一种不计超限率。 |
-| 504 RECOGNITION_TIMEOUT / GENERATION_TIMEOUT | 关闭本次预算，已发送调用照计。保留原图重试入口或清单；换一道超时保留当前菜谱。 |
+| 504 RECOGNITION_TIMEOUT / GENERATION_TIMEOUT | 关闭本次预算，已发送调用照计。保留原图重试入口或清单；换一道超时保留当前菜谱。用户再次操作前先走 API-009 只读核对，核对不计次。 |
 
-以下各接口共用 INVALID_INPUT、SERVICE_UNAVAILABLE；需鉴权的接口另共用 SESSION_EXPIRED、RESOURCE_UNAVAILABLE。禁止向前端返回 openid、供应商原文、对象地址、内部堆栈或秘密。计次只发生于实际发送模型请求；单次用户请求最多两次。额度查询未单设接口，用户按本次请求的实际判定得到超限原因。
+以下各接口共用 INVALID_INPUT、SERVICE_UNAVAILABLE；需鉴权的接口另共用 SESSION_EXPIRED、RESOURCE_UNAVAILABLE、INTERNAL_ACCESS_DENIED。禁止向前端返回 openid、供应商原文、对象地址、内部堆栈或秘密。计次只发生于实际发送模型请求；单次用户请求最多两次。只读核对不计次。额度查询未单设接口，用户按本次请求的实际判定得到超限原因。
 
 ## 2. 接口清单
 
@@ -46,21 +47,22 @@ HTTPS，环境主机由 10 定义，统一前缀 /api/v1。除上传文件外请
 | API-006 | PUT /flows/{F}/operations/{O}/decision | 确认菜谱交付或取消识别／菜谱操作 | REQ-003、REQ-004 | TBL-003、TBL-005、TBL-008 |
 | API-007 | PUT /saved-recipes/{R} | 手动保存 | REQ-005 | TBL-003、TBL-008、TBL-009、TBL-010 |
 | API-008 | PUT /flows/{F}/events/{kind} | 上传开始、清单或菜谱实际展示 | REQ-002 至 REQ-004 | TBL-003、TBL-005、TBL-008、TBL-010 |
+| API-009 | GET /flows/{F}/lookups/{requestKey} | 按原请求键只读核对操作结论 | REQ-003、REQ-004 | TBL-003、TBL-005、TBL-008 |
 
 ## 3. 接口详情
 
-**API-001 登录。** 请求 {"code":"微信临时凭证"}。后端调用 code2session 并按应用与用户标识唯一映射账户。200 示例 {"token":"不透明会话令牌","expiresAt":"2026-12-26T00:00:00Z"}。登录可签发独立会话，丢包后重新获取 code，沿用同一账户。失败停留入口，重试成功进入图片选择。专用错误 LOGIN_CODE_INVALID、LOGIN_UNAVAILABLE。
+**API-001 登录。** 请求 {"code":"微信临时凭证"}。后端调用 code2session 并按应用与用户标识唯一映射账户。认证并映射账户之后校验内测准入。未准入返回 403 INTERNAL_ACCESS_DENIED，不签发令牌；允许保留本次身份映射这一既有登录副作用，不创建会话、流程、上传、模型调用或保存。200 示例 {"token":"不透明会话令牌","expiresAt":"2026-12-26T00:00:00Z"}。登录可签发独立会话，丢包后重新获取 code，沿用同一账户。失败停留入口，重试成功进入图片选择。专用错误 LOGIN_CODE_INVALID、LOGIN_UNAVAILABLE、INTERNAL_ACCESS_DENIED。
 
 **API-002 上传。** 路径 F 为本次选图生成的 UUID，先用 API-008 登记 UPLOAD_START。multipart/form-data 仅含 file 二进制。单图接受 JPEG 或 PNG，最多 8 MiB、1600 万像素，有界解码确认真实格式并去元数据。上传限制按 §3 末尾的真机验证任务检查。200 示例 {"flowId":"F","version":0,"expiresAt":"2027-01-01T00:00:00Z"}。先检查 F 已由 API-008 建立且属于本账户，否则返回 RESOURCE_UNAVAILABLE；CLOSED 返回 FLOW_CONFLICT；已有图片过期返回 IMAGE_EXPIRED；其余情况下同文件内容复用成功结果，不同内容返回 KEY_CONFLICT。并发胜者登记对象，失败写入的孤立对象由清理任务处理。到期后原图禁读，重拍／重选换 F。专用错误 IMAGE_TOO_LARGE、IMAGE_UNSUPPORTED、UPLOAD_FAILED、IMAGE_EXPIRED、KEY_CONFLICT、FLOW_CONFLICT。
 
-**API-003 至 API-005 共用同步调用契约。** Idempotency-Key 为客户端本次操作的 UUID，绑定账户、F、操作类型及规范化输入。服务端另返 operationId。通信重送复用原键，进行中返回 OP_RUNNING，终态复用成功或原失败，已过交付期限的候选返回对应超时。键冲突返回 KEY_CONFLICT。用户明确重试、换一道才用新键，每次仍走配额判定。流程只允许一个占用当前版本的菜谱操作。个人／全局超限、操作冲突、幂等冲突适用于这三个接口。
+**API-003 至 API-005 共用同步调用契约。** Idempotency-Key 为客户端本次操作的 UUID，绑定账户、F、操作类型及规范化输入。服务端另返 operationId。预算内通信重送复用原键，进行中返回 OP_RUNNING，终态复用成功或原失败，已过交付期限的候选返回对应超时。此时若原键尚无操作，同键重送只完成该次原请求的首次受理。键冲突返回 KEY_CONFLICT。用户明确重试、换一道才用新键，每次仍走配额判定。超时后的第一次再操作不得用同键 POST 重放充当核对；须先调用 API-009。原请求未受理时，API-009 返回未受理且不创建操作。流程只允许一个占用当前版本的菜谱操作，并且同一时刻只允许一个识别操作。个人／全局超限、操作冲突、幂等冲突适用于这三个接口。
 
 - 服务端记录识别的 receivedAt 和 responseAt，差值向上取整为毫秒。首次生成处理上限为 max(0, 30000 − 最近有效识别服务端耗时 − 安全余量)。识别、主动重试生成、换一道的上限为 30000 毫秒减安全余量。每段以服务端收件时刻起算。共用可选请求字段 clientElapsedMs 仅为校验参考。响应 budgetRemainingMs 表示响应发出时服务端剩余时长，不能在客户端据此延长本地截止。
 - 客户端从上传后发起识别到清单可编辑、从点击生成到菜谱可见分别使用单调时钟计时。首次两段合计最多 30 秒，用户编辑耗时排除。内部重试、确认交付及渲染均须留在可见预算内。客户端截止后丢弃迟到结果，并以原操作提交取消。原操作在预算内才接受实时响应。确认已经提交而实时响应迟到时，按下述重同步契约恢复服务端当前版本。
 
-**API-003 识别。** 路径 F，请求 {}。成功 200 示例 {"operationId":"O","version":0,"items":["鸡蛋"],"budgetRemainingMs":21000}。items 为候选字符串数组，空数组仍可手动补录。当前识别结果可编辑时报告 LIST_SHOWN。version 取自 003.version，新流程为 0，识别不改变版本，只有成功交付菜谱才递增。识别超时、最终失败或图片过期分别返回 RECOGNITION_TIMEOUT、RECOGNITION_FAILED、IMAGE_EXPIRED。未过期原图可在同 F 用新键重新识别并从零计时。
+**API-003 识别。** 路径 F，请求 {}。成功 200 示例 {"operationId":"O","version":0,"items":["鸡蛋"],"budgetRemainingMs":21000}。items 为候选字符串数组，空数组仍可手动补录。当前识别结果可编辑时报告 LIST_SHOWN。version 取自 003.version，新流程为 0，识别不改变版本，只有成功交付菜谱才递增。受理时若该流程已有进行中的识别，同键返回 OP_RUNNING，不同键返回 FLOW_CONFLICT。识别超时、最终失败或图片过期分别返回 RECOGNITION_TIMEOUT、RECOGNITION_FAILED、IMAGE_EXPIRED。识别超时后，用户再次点原图重新识别时先走 API-009；仅当核对结论为未受理、超时、确定失败或已取消且无可用结果后，仍停在超时态，用户再次操作才可用新键重新识别并从零计时。原图须仍未过期。迟到识别成功不得覆盖已释放占用后的流程状态。
 
-**API-004 生成。** 请求 {"recognitionId":"O","items":["鸡蛋"],"version":0}，主动重试用新 Idempotency-Key 并另给可选 retryOf（前次失败或超时的生成操作 ID）。服务端检查最近有效识别、清单及版本；retryOf 必须对应本账户流程、同清单且已终结。recognitionId 须等于未关闭流程的 last_recognition_id，对应 DELIVERED 识别且 payload 仍在 30 分钟窗口内；同 F 重新识别成功替换旧 ID。ID 格式错误返回 INVALID_INPUT，非本人引用返回 RESOURCE_UNAVAILABLE，本流程已过期或失效返回 FLOW_CONFLICT，提示重新识别。retryOf 写入 005.retry_of，比对前次同识别、同清单摘要；引用失效或非可重试终态返回 FLOW_CONFLICT。主动重试独立从 30 秒起算，重新判定两类额度。version 使用最近一次 API-003 或 API-006 返回的当前版本。识别结果为空但成功展示时仍可补录。输入去首尾空白、去重，保留 1–20 项，02 §4.2 的每项 20 字在接口层按 Unicode 码点计（组合序列逐码点计，09 验证 20/21 边界），拒绝空项和纯符号。服务端剩余预算小于等于零时，受理操作随即置 TIMEOUT 并返回 504 GENERATION_TIMEOUT 和 operationId，模型零调用、零计次。识别本身达到截止点则返回 RECOGNITION_TIMEOUT；已成功识别但首次生成预算耗尽，仍可用 retryOf 单独重试。生成失败／超时保留最终清单，错误 GENERATION_FAILED、GENERATION_TIMEOUT。
+**API-004 生成。** 请求 {"recognitionId":"O","items":["鸡蛋"],"version":0}，主动重试用新 Idempotency-Key 并另给可选 retryOf（前次失败或超时的生成操作 ID）。服务端检查最近有效识别、清单及版本；retryOf 必须对应本账户流程、同清单且已终结。recognitionId 须等于未关闭流程的 last_recognition_id，对应 DELIVERED 识别且 payload 仍在 30 分钟窗口内；同 F 重新识别成功替换旧 ID。ID 格式错误返回 INVALID_INPUT，非本人引用返回 RESOURCE_UNAVAILABLE，本流程已过期或失效返回 FLOW_CONFLICT，提示重新识别。retryOf 写入 005.retry_of，比对前次同识别、同清单摘要；引用失效或非可重试终态返回 FLOW_CONFLICT。主动重试独立从 30 秒起算，重新判定两类额度。version 使用最近一次 API-003 或 API-006 返回的当前版本。识别结果为空但成功展示时仍可补录。输入去首尾空白、去重，保留 1–20 项，02 §4.2 的每项 20 字在接口层按 Unicode 码点计（组合序列逐码点计，09 验证 20/21 边界），拒绝空项和纯符号。服务端剩余预算小于等于零时，受理操作随即置 TIMEOUT 并返回 504 GENERATION_TIMEOUT 和 operationId，模型零调用、零计次。识别本身达到截止点则返回 RECOGNITION_TIMEOUT；已成功识别但首次生成预算耗尽，仍可用 retryOf 单独重试。生成失败／超时保留最终清单，错误 GENERATION_FAILED、GENERATION_TIMEOUT。首次生成超时后，用户再次点重试生成时先走 API-009；仅当核对确认无已交付结果且原操作已不在处理中，仍停确认页，用户再次操作才允许新键重试。
 
 API-004 和 API-005 的成功响应均为候选结果，例如：
 
@@ -70,19 +72,49 @@ API-004 和 API-005 的成功响应均为候选结果，例如：
 
 resultId 为服务端分配的不透明 UUID，经 HTTPS 在 JSON 和带鉴权的资源路径传递，独立于操作标识。finalItems 为最终确认清单快照，recipe.ingredients 为实际菜谱配料。候选 ACCEPT 必须在 005.deadline 前完成条件切换；达到截止即超时，未交付候选不可保存。expiresAt（自签发起 30 分钟）只限制已交付 CURRENT 结果的首次保存，不延长 ACCEPT 窗口。baseVersion 为候选所基于的版本。ingredients 每项 key 在菜谱内唯一，amount 必填，bring 只对最终清单外的白名单调味料为真。steps 非空，数组顺序即操作顺序。服务端按 02 §4.2 检查正文和引用后才签发结果。
 
-**API-005 换一道。** 请求 {"resultId":"R","version":1}。version 必须等于 003.version，新操作受理后以 active_op_id 占用该版本，RUNNING 和 CANDIDATE 阶段均保持占用。同键 RUNNING 返回 OP_RUNNING，同键 CANDIDATE 在期限内重放候选；不同键竞争返回 FLOW_CONFLICT。终态事务按原操作 ID 释放占用。baseVersion 即受理时的 version。服务端从当前有效结果取同一份最终清单，拒绝客户端置换清单。成功结构同 API-004，resultId 为新值；API-006 确认成功前保留旧版本。失败／超时保留当前菜谱。专用错误 RESULT_EXPIRED、FLOW_CONFLICT、GENERATION_FAILED、GENERATION_TIMEOUT。
+**API-005 换一道。** 请求 {"resultId":"R","version":1}。version 必须等于 003.version，新操作受理后以 active_op_id 占用该版本，RUNNING 和 CANDIDATE 阶段均保持占用。同键 RUNNING 返回 OP_RUNNING，同键 CANDIDATE 在期限内重放候选；不同键竞争返回 FLOW_CONFLICT。终态事务按原操作 ID 释放占用。baseVersion 即受理时的 version。服务端从当前有效结果取同一份最终清单，拒绝客户端置换清单。成功结构同 API-004，resultId 为新值；API-006 确认成功前保留旧版本。失败／超时保留当前菜谱。换一道超时后第一次再操作先走 API-009。专用错误 RESULT_EXPIRED、FLOW_CONFLICT、GENERATION_FAILED、GENERATION_TIMEOUT。当前结果首次保存窗口到期时，API-005 与 API-007 均返回 RESULT_EXPIRED。
 
 **API-006 操作确认与取消。** 路径 F、O，请求 {"action":"ACCEPT","resultId":"R","baseVersion":0}。取消为 {"action":"CANCEL"}。ACCEPT 在锁定流程后验证归属、候选、服务端截止和版本，原子切换至当前结果。200 示例 {"state":"DELIVERED","version":1,"resultId":"R"}。CANCEL 同时适用于识别与菜谱操作。服务端主动到期转 TIMEOUT，与取消使用同一条件更新。成功示例 {"state":"CANCELLED"}。同操作相同行为重放原结论，已交付后收到取消返回已交付状态，禁止撤销已提交的保存。确认响应丢失可同键重读，截止后客户端丢弃迟到显示并保留上次页面；下次操作前按下述契约重同步并展示服务端当前有效结果。成功交付只有在客户端实际渲染后才通过 API-008 计展示。专用错误 KEY_CONFLICT、FLOW_CONFLICT、GENERATION_TIMEOUT。
 
-**API-007 保存。** 路径 R 即结果凭据，请求 {}。当前会话解析出的账户 user_id 与 R 构成保存幂等键，对应 009 主键 (user_id,result_id)。已存记录先返回成功，否则从可信待保存结果校验归属、当前版本和有效期，服务端将 008.recipe 与 008.final_items 复制至 009 对应字段，并发切换按 03 §5 串行。200 示例 {"resultId":"R","saved":true}。写入失败原页可重试，已写成功但响应丢失用同 R 重送，即使凭据随后到期也返回成功。专用错误 SAVE_FAILED、RESULT_EXPIRED、FLOW_CONFLICT。配额耗尽仍可保存。
+**API-007 保存。** 路径 R 即结果凭据，请求 {}。当前会话解析出的账户 user_id 与 R 构成保存幂等键，对应 009 主键 (user_id,result_id)。已存记录先返回成功，否则从可信待保存结果校验归属、当前版本和有效期，服务端将 008.recipe 与 008.final_items 复制至 009 对应字段，并发切换按 03 §5 串行。200 示例 {"resultId":"R","saved":true}。写入失败原页可重试，已写成功但响应丢失用同 R 重送，即使凭据随后到期也返回成功。专用错误 SAVE_FAILED、RESULT_EXPIRED、FLOW_CONFLICT。配额耗尽仍可保存。RESULT_EXPIRED 时客户端回确认页，不在结果页直接重新生成。
 
-**API-008 流程事件。** kind 限 UPLOAD_START、LIST_SHOWN、RECIPE_SHOWN。上传开始请求 {} 或 {"previousFlowId":"旧流程 UUID"}，按本账户 F 创建或复用流程，重拍／重选另开 F 并结束旧流程。后两类需 operationId，菜谱展示还需 resultId。展示时发送，断网时保留原操作标识幂等补报，校验来源操作已成功交付或识别完成。幂等键为账户所拥有的 F 与 kind，按流程每类首个有效事件计数。成功示例 {"recorded":true}，重复有效事件同样返回成功。专用错误 FLOW_CONFLICT、KEY_CONFLICT。其余产品事件按 03 §4 随受理、终态或保存提交记录。主动 API-003 至 005 即使被额度拦截也记 CALL_REQUEST 和对应阶段分母，原键重放与内部重试不新增。API-002 服务端可观测失败记 UPLOAD_FAIL。
+**API-008 流程事件。** kind 限 UPLOAD_START、LIST_SHOWN、RECIPE_SHOWN。上传开始请求 {} 或 {"previousFlowId":"旧流程 UUID"}，按本账户 F 创建或复用流程，重拍／重选另开 F 并结束旧流程。后两类需 operationId，菜谱展示还需 resultId。展示时发送，断网时保留原操作标识幂等补报，校验来源操作已成功交付或识别完成。幂等键为账户所拥有的 F 与 kind，按流程每类首个有效事件计数。成功示例 {"recorded":true}，重复有效事件同样返回成功。专用错误 FLOW_CONFLICT、KEY_CONFLICT。其余产品事件按 03 §4 随受理、终态或保存提交记录。主动 API-003 至 005 即使被额度拦截也记 CALL_REQUEST 和对应阶段分母，原键重放与内部重试不新增。API-002 服务端可观测失败记 UPLOAD_FAIL。API-009 不写上述分母。
+
+**API-009 只读核对。** 路径 F 与原 Idempotency-Key 对应的 requestKey。无请求体。本接口只按当前会话账户和 requestKey 读取 005，不创建操作，不发模型，不预扣或计次，不写 CALL_REQUEST 或阶段分母，不改变占用、版本或交付状态。200 时 data.lookupState 取 NOT_ACCEPTED、RUNNING、CANDIDATE、DELIVERED、FAILED、TIMEOUT、CANCELLED。无对应操作时 lookupState=NOT_ACCEPTED，其余字段省略。已有操作时返回 operationId、kind，以及该状态允许下发的恢复字段：识别 DELIVERED 返回 items 与 version；菜谱 DELIVERED 且结果仍为当前有效版本时返回与当前结果重同步相同的菜谱字段；FAILED 返回原阶段失败码。CANDIDATE 只表示处理中，不向超时恢复页下发候选正文。跨账户或 F 非本人返回 RESOURCE_UNAVAILABLE。requestKey 格式无效返回 INVALID_INPUT。未准入返回 INTERNAL_ACCESS_DENIED。
+
+核对结论与下一步：
+
+| 可判定结果 | 服务端依据 | 客户端下一步 |
+| --- | --- | --- |
+| 已完成 | lookupState=DELIVERED，且识别清单或当前有效菜谱仍可恢复 | 展示服务端已有结果。替换完成前保留当前页内容。 |
+| 处理中 | lookupState=RUNNING 或 CANDIDATE | 不发起新调用。可继续等待或按原键在原预算规则内恢复，禁止新键。 |
+| 未受理 | lookupState=NOT_ACCEPTED | 无结果。保持超时或原恢复页，用户再次操作才允许新调用。 |
+| 超时 | lookupState=TIMEOUT | 无可用新结果。保持当前内容，用户再次操作才允许新调用。 |
+| 确定失败 | lookupState=FAILED | 按原失败恢复。用户再次操作才允许新调用。 |
+| 已取消 | lookupState=CANCELLED | 无可用新结果。用户再次操作才允许新调用。 |
+| 未知 | 核对请求失败、超时或响应无法判定 | 保持当前页，可再次核对，禁止新调用。 |
+
+客户端发起新调用的条件同时满足：已完成一次 API-009 核对；结论不是已完成、处理中或未知；用户再次明确操作。确定失败后的主动重试仍用新键并走原配额判定。识别超时后的新识别还要求原图未过期。菜谱 DELIVERED 但首次保存窗口已到期时，不按已完成展示，改走 RESULT_EXPIRED 的确认页恢复。
 
 ### 当前结果重同步
 
 实时确认超时后，客户端在下次换一道或保存之前重放原 API-006 ACCEPT 读取既有结论。已提交的 DELIVERED 返回当时的 R、version，重放本身不改变版本。随后用原键及原输入重送该 O 对应的 API-004／005，服务端仅在 O 已交付、R 仍是当前版本且凭据有效时返回原菜谱、finalItems、operationId、resultId、version、expiresAt，附 deliveryState=DELIVERED，省略 budgetRemainingMs。正常候选响应保持原结构。这一路径不占用新的预算、发送配额或写入保存记录。若 R 已被其他交付替换，返回 FLOW_CONFLICT，并仅向本账户返回当前有效结果的同形重同步数据（错误 data），供显式恢复当前页面。无当前有效结果则按错误表处理，不下发正文。该重送必须通过原键及原输入摘要校验，再读取交付及当前版本。归属由后端依据当前会话对 F／O／R 核验，重登录后同账户可沿用原标识，异账户返回 RESOURCE_UNAVAILABLE。客户端授权裁决前不得显示恢复正文。
 
 同步成功后展示当前有效菜谱，按实际渲染的 O 与 R 报 RECIPE_SHOWN。该事件归实际恢复展示，禁止把原超时改记为预算内成功。此前点击的保存或换一道不得迁移到新版本，待用户重新点击。
+
+### 最终确认清单与确认页恢复
+
+最终确认清单以服务端绑定结果为准：API-004 受理时校验并写入该次生成操作的清单快照；API-006 交付后以 008.final_items 为准；API-007 保存成功后以 009.final_items 为准。识别 items 只是可编辑候选。换一道不得改用客户端清单，只读取当前有效结果上的最终确认清单。
+
+最终确认清单可沿用的条件是：流程未关闭，recognitionId 仍等于 last_recognition_id，对应识别为 DELIVERED，且该识别 payload 仍在 30 分钟窗口内。菜谱首次保存窗口是 008 自签发起 30 分钟，与识别窗口分开计算。结果过期或用户改食材时，客户端回到确认页，不在结果页直接生成。
+
+| 回确认页时的判定 | 客户端恢复 |
+| --- | --- |
+| 最终确认清单仍有效 | 沿用该次交付的 finalItems，可重新生成并计次。 |
+| 清单失效且原图未过期 | 提示清单已失效，提供原图重新识别。 |
+| 原图已过期 | 回入口，提示重选并创建新流程。 |
+
+清单是否有效由客户端按最近一次成功识别或交付返回的识别标识与本地已持有的最终清单恢复；再次生成时服务端仍按 API-004 复核 last_recognition_id、30 分钟窗口和版本。008 正文已按到期清理时，API-007 仍返回 RESULT_EXPIRED，005 的 result_expires_at 与 items_hash 继续用于过期和重试比对。
 
 ### 操作决策与分类对照
 
@@ -103,10 +135,10 @@ resultId 为服务端分配的不透明 UUID，经 HTTPS 在 JSON 和带鉴权�
 | API-006 可重放的已交付决策 | 返回原回执，此分支优先于候选截止、结果过期和版本切换检查。只读历史决定。 |
 | API-006 进行中或候选达到 005.deadline，或原状态为 TIMEOUT | 菜谱 ACCEPT 返回 GENERATION_TIMEOUT。CANCEL 返回 TIMEOUT 原状态。期限内无候选、失去占用，或原状态为 FAILED／CANCELLED 时，ACCEPT 返回 FLOW_CONFLICT。 |
 | API-007 已有本账户保存快照 | 直接成功，不再检查结果状态或期限。 |
-| API-007 未保存、归属明确且结果到期或正文已按到期清理 | 返回 RESULT_EXPIRED。到期判断优先于旧版本判定。 |
+| API-007 未保存、归属明确且结果到期或正文已按到期清理 | 返回 RESULT_EXPIRED。到期判断优先于旧版本判定。客户端按确认页恢复表处理。 |
 | API-007 未保存、归属明确且未到期，但未交付或已被新版本替换 | 返回 FLOW_CONFLICT。依据 005 的归属、交付元数据与当前版本判定，即使候选正文已清理。 |
 
-005 保留结果签发后的 result_expires_at 元数据，用于没有 008 正文时判定到期。对 API-006 ACCEPT 优先执行操作状态矩阵。仅进行中的操作和未交付候选检查单次预算截止，已失败或取消则返回对应终态规则。30 分钟保存期只适用于 API-007。
+005 保留结果签发后的 result_expires_at 元数据，用于没有 008 正文时判定到期。对 API-006 ACCEPT 优先执行操作状态矩阵。仅进行中的操作和未交付候选检查单次预算截止，已失败或取消则返回对应终态规则。30 分钟保存期约束 API-007 首次保存和 API-005 换一道；到期后的确认页恢复见上文。
 
 API-008 的三类客户端事件统一由服务端赋 reason 为空串，落库键为 (flow_id,event_kind,reason)，拒绝客户端传入 reason。previousFlowId 必须与 F 不同，引用不存在或跨账户均返回 RESOURCE_UNAVAILABLE。验证后再事务性建新流程及关旧流程；重复关闭本账户已关闭流程为幂等成功。已存在的 F 重报 UPLOAD_START 只复用首个事件，不得据重报关闭另一条流程。
 

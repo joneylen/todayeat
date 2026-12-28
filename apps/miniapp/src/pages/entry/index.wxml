@@ -1,5 +1,5 @@
 <view class="entry">
-  <view class="title">{{title}}</view>
+  <view class="title">{{title || '正在登录'}}</view>
   <view wx:if="{{description}}" class="description">{{description}}</view>
   <button wx:if="{{status === 'failed'}}" bindtap="signIn">重试登录</button>
   <view wx:if="{{status === 'ready'}}">

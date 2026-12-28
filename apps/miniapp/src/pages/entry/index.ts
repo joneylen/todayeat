@@ -1,12 +1,21 @@
-import { login } from '../../services/session-api'
-import { wechatLogin } from '../../services/wechat-login'
-import { SessionState } from '../../state/session'
+type EntrySession = import('../../state/session').SessionState
+let entrySession: EntrySession | undefined
 
-const session = new SessionState(() => login(wechatLogin))
+function loadEntrySession(): EntrySession {
+  if (!entrySession) {
+    const { SessionState } = require('../../state/session') as typeof import('../../state/session')
+    const { login } = require('../../services/session-api') as typeof import('../../services/session-api')
+    const { wechatLogin } = require('../../services/wechat-login') as typeof import('../../services/wechat-login')
+    entrySession = new SessionState(() => login(wechatLogin))
+  }
+  return entrySession
+}
 
 Page({
   data: {
-    ...session.current(),
+    status: 'loading' as import('../../state/session').EntryStatus,
+    title: '正在登录',
+    description: '',
     imagePath: '',
     choosing: false,
     showSettings: false,
@@ -18,16 +27,21 @@ Page({
   },
 
   onShow() {
-    if (session.current().status === 'ready' && !session.active()) {
+    if (entrySession?.current().status === 'ready' && !entrySession.active()) {
       this.setData({ imagePath: '', showSettings: false, selectionMessage: '' })
       void this.signIn()
     }
   },
 
   async signIn() {
-    const result = session.login()
-    this.setData(session.current())
-    this.setData(await result)
+    try {
+      const session = loadEntrySession()
+      const result = session.login()
+      this.setData(session.current())
+      this.setData(await result)
+    } catch {
+      this.setData({ status: 'failed', title: '登录失败', description: '暂时无法登录，请稍后重试。' })
+    }
   },
 
   takePhoto() {
@@ -40,7 +54,7 @@ Page({
 
   choose(source: 'camera' | 'album') {
     if (this.data.status !== 'ready' || this.data.choosing) return
-    if (!session.active()) {
+    if (!entrySession?.active()) {
       this.setData({ imagePath: '', showSettings: false, selectionMessage: '' })
       void this.signIn()
       return
@@ -53,10 +67,10 @@ Page({
       sizeType: ['original'],
       success: result => {
         const image = result.tempFiles[0]
-        if (session.active() && image) this.setData({ imagePath: image.tempFilePath })
+        if (entrySession?.active() && image) this.setData({ imagePath: image.tempFilePath })
       },
       fail: error => {
-        if (!session.active() || /cancel/i.test(error.errMsg)) return
+        if (!entrySession?.active() || /cancel/i.test(error.errMsg)) return
         const denied = /auth deny|auth denied|permission|authorize/i.test(error.errMsg)
         this.setData({
           showSettings: denied,

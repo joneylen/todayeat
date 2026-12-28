@@ -1,0 +1,29 @@
+spring:
+  datasource:
+    url: ${TODAYEAT_DB_URL}
+    username: ${TODAYEAT_DB_USER}
+    password: ${TODAYEAT_DB_PASSWORD}
+    hikari:
+      connection-init-sql: "SET time_zone = '+00:00'"
+  jackson:
+    deserialization:
+      fail-on-reading-dup-tree-key: true
+server:
+  error:
+    include-message: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+todayeat:
+  session:
+    app-id: ${TODAYEAT_WX_APP_ID}
+    app-secret: ${TODAYEAT_WX_APP_SECRET}
+    lookup-keys: ${TODAYEAT_OPENID_LOOKUP_KEYS}
+    write-version: ${TODAYEAT_OPENID_LOOKUP_WRITE_VERSION}
+    internal-access-enabled: ${TODAYEAT_INTERNAL_ACCESS_ENABLED:false}
+    internal-allowlist-path: ${TODAYEAT_INTERNAL_ALLOWLIST_PATH:}

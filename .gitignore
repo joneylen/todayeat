@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+project.private.config.json
 
 # 临时任务入口与截图
 .agent-reviews/inbox/
@@ -13,6 +14,7 @@ build/
 dist/
 node_modules/
 miniprogram_npm/
+/apps/miniapp/miniprogram/
 
 # IDE 与系统文件
 .idea/

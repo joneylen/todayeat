@@ -42,6 +42,13 @@ CI 用 Java 21、锁定 Spring Boot 补丁及 Maven Wrapper 从干净库迁移�
 
 额度配置使用受控版本文件，记录版本号、内容摘要、Asia/Shanghai 生效业务日、个人及全局限额。申请经 Len 审批后发布，支持预装下一日版本。各实例启动校验预期配置版本和摘要，按业务日选择唯一有效项，跨日切换前由运维核对一致性。配置不全或版本不一致时暂停模型发送并告警，保留已有菜谱的展示及保存路径。当日新建和已冻结桶均使用当日版本。回退作为未来业务日的新版本发布，不覆盖既有桶。发布与回退演练执行 TC-009。
 
+### 3.1 首批会话工程配置
+
+- `TODAYEAT_OPENID_LOOKUP_KEYS` 使用逗号分隔的 `版本:Base64编码密钥`，每把密钥解码后至少 32 字节，写版本必须在清单中。生产值由受控渠道注入。
+- 准入文件每行一个内部账户 UUID，可留空行。部署时原子替换文件，业务请求重新读取名单。开关默认关闭，开关变更通过运维发布应用配置。名单有误时拒绝业务能力，进入服务不可用分类。
+- 在隔离库用单独迁移账号执行 `java -jar todayeat-server-0.1.0-SNAPSHOT.jar migrate`。迁移核验使用 `CREATE TEMPORARY TABLES` 权限。用经确认的 `TODAYEAT_SEED_AUTHOR`、`TODAYEAT_SEED_LICENSE_NOTE` 执行同一 JAR 的 `seed` 命令。切换到无 DDL 权限的运行账号启动应用。
+- 小程序构建从受控环境读取 `TODAYEAT_MINIAPP_APP_ID` 和 `TODAYEAT_MINIAPP_API_BASE`。后者是批准的 HTTPS 主机加 `/api/v1`。执行 `npm run build:miniapp` 后导入 `apps/miniapp/miniprogram/`。仓库默认 AppID 为 `touristappid`，API 基址留空。
+
 ## 4. 发布与回滚
 
 发布前核验资质和环境、留恢复点、核对迁移摘要和测试报告。部署后用测试账户验证登录、上传、识别、确认、保存与限额提示，并用未列入名单的账户验证返回 INTERNAL_ACCESS_DENIED 且无业务写入。失败时先暂停新流量，核对在途操作和账本，再按结构兼容性回退应用或在隔离恢复点验证后切换。兼容性未证实前禁止旧应用直连已迁移结构。回放业务前查明原发送状态和幂等键，UNKNOWN 遵守对账规则。每次发布记审批人、产物、迁移版本、复测和回退结论。

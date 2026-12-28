@@ -1,0 +1,12 @@
+<view class="entry">
+  <view class="title">{{title}}</view>
+  <view wx:if="{{description}}" class="description">{{description}}</view>
+  <button wx:if="{{status === 'failed'}}" bindtap="signIn">重试登录</button>
+  <view wx:if="{{status === 'ready'}}">
+    <image wx:if="{{imagePath}}" class="preview" mode="aspectFit" src="{{imagePath}}" />
+    <view wx:if="{{selectionMessage}}" class="message">{{selectionMessage}}</view>
+    <button wx:if="{{showSettings}}" bindtap="openSettings">打开设置</button>
+    <button disabled="{{choosing}}" bindtap="takePhoto">{{imagePath ? '重拍' : '拍照'}}</button>
+    <button disabled="{{choosing}}" bindtap="chooseAlbum">{{imagePath ? '重新选图' : '从相册选择'}}</button>
+  </view>
+</view>

@@ -1,0 +1,13 @@
+{
+  "name": "@todayeat/miniapp",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/package-native.cjs",
+    "test": "npm run build && node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "miniprogram-api-typings": "5.3.2",
+    "typescript": "5.9.3"
+  }
+}

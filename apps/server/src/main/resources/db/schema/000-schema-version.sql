@@ -1,0 +1,7 @@
+CREATE TABLE schema_version (
+    version VARCHAR(64) COLLATE utf8mb4_bin NOT NULL PRIMARY KEY,
+    checksum BINARY(32) NOT NULL,
+    state VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+    applied_at DATETIME(3) DEFAULT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

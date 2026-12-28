@@ -1,0 +1,11 @@
+{
+  "name": "todayeat",
+  "private": true,
+  "packageManager": "npm@10.9.9",
+  "engines": { "node": "22.x", "npm": "10.x" },
+  "workspaces": ["apps/miniapp"],
+  "scripts": {
+    "build:miniapp": "npm run build -w @todayeat/miniapp",
+    "test:miniapp": "npm run test -w @todayeat/miniapp"
+  }
+}

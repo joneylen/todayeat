@@ -27,3 +27,4 @@ Thumbs.db
 *.log
 logs/
 deploy/docker-compose.override.yml
+/deploy/.local-session/

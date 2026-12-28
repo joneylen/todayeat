@@ -49,6 +49,23 @@ CI 用 Java 21、锁定 Spring Boot 补丁及 Maven Wrapper 从干净库迁移�
 - 在隔离库用单独迁移账号执行 `java -jar todayeat-server-0.1.0-SNAPSHOT.jar migrate`。迁移核验使用 `CREATE TEMPORARY TABLES` 权限。用经确认的 `TODAYEAT_SEED_AUTHOR`、`TODAYEAT_SEED_LICENSE_NOTE` 执行同一 JAR 的 `seed` 命令。切换到无 DDL 权限的运行账号启动应用。
 - 小程序构建从受控环境读取 `TODAYEAT_MINIAPP_APP_ID` 和 `TODAYEAT_MINIAPP_API_BASE`。后者是批准的 HTTPS 主机加 `/api/v1`。执行 `npm run build:miniapp` 后导入 `apps/miniapp/miniprogram/`。仓库默认 AppID 为 `touristappid`，API 基址留空。
 
+### 3.2 本地会话联调
+
+在开发 worktree 使用 PowerShell 执行下列命令。启动脚本复用已运行的 `todayeat-dev` MySQL、网络和构建缓存，在独立 `todayeat_phase1_local` 库迁移及导入合成种子。测试脚本只打印健康结果、状态码和业务错误码。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File deploy/start-local-session.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File deploy/test-local-session.ps1
+docker compose -f deploy/docker-compose.local-session.yml ps
+```
+
+- 后端容器通过 `unless-stopped` 持续运行，宿主 API 为 `http://127.0.0.1:18080/api/v1`。本地配置及会话测试名单位于忽略目录 `deploy/.local-session/`。Maven 的 `local-session` profile 将替身打包到专用产物，标准包保留真实微信适配器。
+- 在本机微信开发者工具用测试号或游客项目导入 `apps/miniapp/miniprogram/` 并点击编译。默认产物自动用合成允许账号发起 API-001，应进入拍照和相册入口。本地产物预设关闭合法域名校验，HTTP 仅允许使用 `127.0.0.1`。如工具不保留设置，可在详情的本地设置中勾选不校验合法域名。手机上的回环指向手机自身。
+- 用启动命令加 `-MiniappSession denied` 重建产物，重新编译后应显示「暂未获得内测资格」，隐藏拍照及相册入口。重新运行默认启动命令可恢复允许版本。真实 `wx.login` 验收需要受批准 AppID、开发者权限和后续 HTTPS 环境。
+- 只需暂时停用会话服务时执行 `docker compose -f deploy/docker-compose.local-session.yml stop`。启动或停止该服务无需重建既有 MySQL、Redis、Java 或 Node 容器。
+
+2026-12-28 本机实测，打包、迁移和种子命令成功。宿主 Windows 回环访问返回健康 `UP`、允许账号 `200 OK`、未准入账号 `403 INTERNAL_ACCESS_DENIED`、无效测试凭证 `401 LOGIN_CODE_INVALID`。后端容器报告 healthy 和 `unless-stopped`，宿主监听为 `127.0.0.1:18080`。原 `todayeat` 库仍为空，新增隔离库含 6 张表。小程序 4 项自动测试通过，两种本地产物均构建成功，当前保留允许版本。微信开发者工具 2.02.0 的 CLI 返回服务端口关闭，桌面导入和页面验证待手动执行。
+
 ## 4. 发布与回滚
 
 发布前核验资质和环境、留恢复点、核对迁移摘要和测试报告。部署后用测试账户验证登录、上传、识别、确认、保存与限额提示，并用未列入名单的账户验证返回 INTERNAL_ACCESS_DENIED 且无业务写入。失败时先暂停新流量，核对在途操作和账本，再按结构兼容性回退应用或在隔离恢复点验证后切换。兼容性未证实前禁止旧应用直连已迁移结构。回放业务前查明原发送状态和幂等键，UNKNOWN 遵守对账规则。每次发布记审批人、产物、迁移版本、复测和回退结论。

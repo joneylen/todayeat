@@ -1,8 +1,9 @@
-import { apiBase } from './environment'
+import { apiBase, localLoginCode } from './environment'
 import { LoginError, LoginTransport } from './session-api'
 
 export const wechatLogin: LoginTransport = {
   wechatCode() {
+    if (localLoginCode) return Promise.resolve(localLoginCode)
     return new Promise((resolve, reject) => {
       if (!apiBase) {
         reject(new LoginError('SERVICE_UNAVAILABLE'))

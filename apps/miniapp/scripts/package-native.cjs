@@ -5,7 +5,12 @@ const source = path.resolve(__dirname, '../src')
 const output = path.resolve(__dirname, '../miniprogram')
 const base = process.env.TODAYEAT_MINIAPP_API_BASE ?? ''
 const appid = process.env.TODAYEAT_MINIAPP_APP_ID ?? 'touristappid'
-if (base && !/^https:\/\/[a-z0-9.-]+(?::\d+)?\/api\/v1$/i.test(base)) {
+const localSession = process.env.TODAYEAT_MINIAPP_LOCAL_SESSION ?? ''
+if (localSession) {
+  if (!['approved', 'denied'].includes(localSession) || !/^http:\/\/127\.0\.0\.1:\d+\/api\/v1$/.test(base)) {
+    throw new Error('Local session builds require approved/denied and a loopback HTTP API URL')
+  }
+} else if (base && !/^https:\/\/[a-z0-9.-]+(?::\d+)?\/api\/v1$/i.test(base)) {
   throw new Error('TODAYEAT_MINIAPP_API_BASE must be an HTTPS URL ending in /api/v1')
 }
 if (!/^(touristappid|wx[a-f0-9]{16})$/i.test(appid)) {
@@ -31,6 +36,8 @@ fs.writeFileSync(path.join(output, 'project.config.json'), JSON.stringify({
   compileType: 'miniprogram',
   miniprogramRoot: './',
   projectname: 'todayeat',
-  setting: { urlCheck: true, es6: true }
+  setting: { urlCheck: !localSession, es6: true }
 }, null, 2))
-fs.writeFileSync(path.join(output, 'services/environment.js'), `exports.apiBase = ${JSON.stringify(base)}\n`)
+const code = localSession ? `local-${localSession}` : ''
+fs.writeFileSync(path.join(output, 'services/environment.js'),
+  `exports.apiBase = ${JSON.stringify(base)}\nexports.localLoginCode = ${JSON.stringify(code)}\n`)

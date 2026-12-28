@@ -1,0 +1,27 @@
+name: todayeat-phase1-local
+
+services:
+  server:
+    image: maven:3.9-eclipse-temurin-21
+    command: ["java", "-jar", "/local/server.jar"]
+    env_file: .local-session/.env.runtime
+    environment:
+      SPRING_PROFILES_ACTIVE: local-session
+      TODAYEAT_INTERNAL_ACCESS_ENABLED: "true"
+      TODAYEAT_INTERNAL_ALLOWLIST_PATH: /local/allowlist.txt
+    volumes:
+      - ./.local-session:/local:ro
+    ports:
+      - "127.0.0.1:18080:8080"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 8
+    networks: [development]
+
+networks:
+  development:
+    external: true
+    name: todayeat-dev_todayeat

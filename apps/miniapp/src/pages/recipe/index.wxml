@@ -1,0 +1,19 @@
+<view class="screen">
+  <view wx:if="{{busy}}" class="status">{{busy}}</view>
+  <view wx:if="{{message}}" class="status">{{message}}</view>
+  <block wx:if="{{recipe}}">
+    <view class="title">{{recipe.name}}</view>
+    <view class="section">配料</view>
+    <view wx:for="{{recipe.ingredients}}" wx:key="key" class="line">
+      <text>{{item.name}}</text><text>{{item.amount}}{{item.bring ? ' · 需自备' : ''}}</text>
+    </view>
+    <view class="section">步骤</view>
+    <view wx:for="{{recipe.steps}}" wx:key="index" class="step">{{index + 1}}. {{item.text}}</view>
+    <button wx:if="{{checking}}" bindtap="check" disabled="{{!!busy}}">核对上次结果</button>
+    <block wx:else>
+      <button bindtap="replace" disabled="{{!!busy || limited}}">换一道</button>
+      <button bindtap="edit" disabled="{{!!busy}}">改食材</button>
+      <button bindtap="save" disabled="{{!!busy || saved}}" type="primary">{{saved ? '已保存' : '保存菜谱'}}</button>
+    </block>
+  </block>
+</view>

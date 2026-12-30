@@ -51,20 +51,37 @@ CI 用 Java 21、锁定 Spring Boot 补丁及 Maven Wrapper 从干净库迁移�
 
 ### 3.2 本地会话联调
 
-在开发 worktree 使用 PowerShell 执行下列命令。启动脚本复用已运行的 `todayeat-dev` MySQL、网络和构建缓存，在独立 `todayeat_phase1_local` 库迁移及导入合成种子。测试脚本只打印健康结果、状态码和业务错误码。
+在开发 worktree 使用 PowerShell 执行下列命令。启动脚本复用已运行的 `todayeat-dev` MySQL、网络和构建缓存，在主库 `todayeat` 迁移及导入合成种子。测试脚本只打印健康结果、状态码和业务错误码。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File deploy/start-local-session.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File deploy/test-local-session.ps1
-docker compose -f deploy/docker-compose.local-session.yml ps
+docker compose -f deploy/docker-compose.yml ps
 ```
 
 - 后端容器通过 `unless-stopped` 持续运行，宿主 API 为 `http://127.0.0.1:18080/api/v1`。本地配置及会话测试名单位于忽略目录 `deploy/.local-session/`。Maven 的 `local-session` profile 将替身打包到专用产物，标准包保留真实微信适配器。
-- 在本机微信开发者工具用测试号或游客项目导入 `apps/miniapp/miniprogram/` 并点击编译。默认产物自动用合成允许账号发起 API-001，应进入拍照和相册入口。本地产物预设关闭合法域名校验，HTTP 仅允许使用 `127.0.0.1`。如工具不保留设置，可在详情的本地设置中勾选不校验合法域名。手机上的回环指向手机自身。
+- 回环开发服务可通过 `TODAYEAT_LOCAL_IMAGE_DIRECTORY` 指定私有图片目录，缺省使用现有容器内的 Java 临时目录子目录 `todayeat-local-images`。该目录随原容器保留，适用于回环合成图片验收。
+- 回环服务已运行时，执行 `npm run preview:miniapp`，再用本机微信开发者工具的游客项目编译 `apps/miniapp/miniprogram/`。预览产物自动用合成允许账号发起 API-001，成功后进入拍照和相册入口。回环预览预设关闭合法域名校验，HTTP 仅允许使用 `127.0.0.1`。测试默认输出到 `apps/miniapp/target/test/`，普通构建须显式配置回环会话才会启用本地凭据。手机上的回环指向手机自身。
+- 真机临时预览用 `preview:miniapp:phone` 构建独立产物，显式配置电脑的局域网 API 地址。入口通过主机临时代理取得本地合成账户会话。代理只接收电脑当前 IPv4 子网的连接，转发登录、图片上传及识别所需路由，并只接受通过该入口取得的会话和建立的流程。停止代理可关闭开发入口，正式构建仍沿用微信登录和合法域名校验。
+- 本次代理只监听 `192.168.1.2:18081`，接受 `192.168.1.0/24` 的请求。关闭时读取 `deploy/.local-session/phone-preview.pid`，确认该 PID 的进程命令包含 `deploy/phone-preview.cjs` 后用 `Stop-Process -Id` 停止。如管理员另行添加了本次作用域的入站规则 `Todayeat dev phone preview TCP 18081`，同时删除该规则。
+- 方案 B 仅在本地/体验构建启用 CloudBase 业务调用。回环服务用 `TODAYEAT_MODEL_MODE=cloudbase-task`，任务密钥和 AppID 只放在忽略目录或云函数环境变量。云函数 `todayeatModel` 必须保持非公开，超时需覆盖 30 秒业务预算，并配置集合 `todayeat_model_task` 的仅管理端权限。识别任务摘要绑定上传原图像素字节的 SHA-256，与小程序随后读出并交给云函数的同一文件一致；服务端去元数据后的存储字节只用于保存，不作为识别票摘要。普通构建继续正式登录，默认不打开业务云调用。
+- 预览包上传时自动取得局域网会话。识别原文件达到 96 KiB 时使用 `wx.cloud.CDN` 的 `filePath` 类型。云函数把微信返回的 `vweixinf.tc.qq.com` 临时地址映射到 `https://wxapp.tc.qq.com` 的同一路径，取回原始字节并校验任务摘要。云函数记录图片读取或摘要校验失败的阶段和任务 ID，排障日志不记录完整地址或图片内容。
+- 食材识别调用 `hy4-flash` 时关闭默认深度思考，使用图片和简短结构化答案。带用户身份的 CloudBase 实例使用任务的剩余时间作为模型请求超时，任务票的 30 秒总预算继续生效。SDK 连接、读取超时计为 `TIMEOUT`。日志区分模型请求、读取回答和解析 JSON 阶段，仅记录受控诊断字段。
+- 临时个人额度豁免使用 local-session 的 `quota-override.txt`，字段为 `enabled=true`、`day=YYYY-MM-DD`、`account=<服务端批准账户 UUID>`、`mode=unlimited`。仅当账户仍在准入名单且业务日匹配时跳过该账户的个人上限判定。个人桶和全局桶继续预扣并记录发送次数，全局上限保持生效。移除配置、关闭开关或业务日结束即可收回豁免。历史桶及限额保留。
 - 用启动命令加 `-MiniappSession denied` 重建产物，重新编译后应显示「暂未获得内测资格」，隐藏拍照及相册入口。重新运行默认启动命令可恢复允许版本。真实 `wx.login` 验收需要受批准 AppID、开发者权限和后续 HTTPS 环境。
-- 只需暂时停用会话服务时执行 `docker compose -f deploy/docker-compose.local-session.yml stop`。启动或停止该服务无需重建既有 MySQL、Redis、Java 或 Node 容器。
+- 只需暂时停用会话服务时执行 `docker compose -f deploy/docker-compose.yml stop server`。启动或停止该服务无需重建既有 MySQL、Redis、Java 或 Node 容器。
 
-2026-12-28 本机实测，打包、迁移和种子命令成功。宿主 Windows 回环访问返回健康 `UP`、允许账号 `200 OK`、未准入账号 `403 INTERNAL_ACCESS_DENIED`、无效测试凭证 `401 LOGIN_CODE_INVALID`。后端容器报告 healthy 和 `unless-stopped`，宿主监听为 `127.0.0.1:18080`。原 `todayeat` 库仍为空，新增隔离库含 6 张表。小程序 4 项自动测试通过，两种本地产物均构建成功，当前保留允许版本。微信开发者工具 2.02.0 的 CLI 返回服务端口关闭，桌面导入和页面验证待手动执行。
+2026-12-28 本机实测，打包、迁移和种子命令成功。宿主 Windows 回环访问返回健康 `UP`、允许账号 `200 OK`、未准入账号 `403 INTERNAL_ACCESS_DENIED`、无效测试凭证 `401 LOGIN_CODE_INVALID`。后端容器报告 healthy 和 `unless-stopped`，宿主监听为 `127.0.0.1:18080`。业务表在主库 `todayeat`。小程序 4 项自动测试通过，两种本地产物均构建成功，当前保留允许版本。微信开发者工具 2.02.0 的 CLI 返回服务端口关闭，桌面导入和页面验证待手动执行。
+
+### 3.3 Windows 一键开发启动
+
+在仓库根目录双击 `start-dev.cmd`。首次使用前需安装 Docker Desktop、Node.js 和微信开发者工具，按 §3.2 准备现有本地后端产物与配置。微信开发者工具需已登录、启用 CLI 服务并将 `cli.bat` 所在目录加入 `PATH`。
+
+脚本启动 Docker Desktop（如有需要），用 `todayeat-dev` Compose 启动或复用现有容器并等待健康检查，然后在 Windows 后台启动或复用真机预览代理。代理仍使用 `18081`，仅绑定选中的 `192.168.x.x` 地址并接受该网卡所在子网的连接。脚本通过代理检查预览会话，再构建独立真机预览包并打开新二维码。手机与电脑连入同一局域网后用微信扫码。二维码保存在 `deploy/.local-session/`。
+
+- 只启动容器和代理时运行 `./start-dev.cmd -ServicesOnly`。
+- 有多张符合条件的网卡时，用 `./start-dev.cmd -LanAddress 192.168.1.2` 指定与手机同网段的电脑地址。
+- 日常启动复用本地后端 JAR 和数据库，使用 `up --no-recreate` 保留现有容器。后端代码改动仍按 §3.2 重新构建和更新服务。
 
 ## 4. 发布与回滚
 

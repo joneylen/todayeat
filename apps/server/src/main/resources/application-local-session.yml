@@ -1,0 +1,11 @@
+todayeat:
+  local:
+    image:
+      directory: ${TODAYEAT_LOCAL_IMAGE_DIRECTORY:${java.io.tmpdir}/todayeat-local-images}
+  model:
+    bootstrap-user-limit: ${TODAYEAT_MODEL_BOOTSTRAP_USER_LIMIT:20}
+    bootstrap-global-limit: ${TODAYEAT_MODEL_BOOTSTRAP_GLOBAL_LIMIT:200}
+    quota-override-path: ${TODAYEAT_QUOTA_OVERRIDE_PATH:/local/quota-override.txt}
+    mode: ${TODAYEAT_MODEL_MODE:fixture}
+    task-secret: ${TODAYEAT_MODEL_TASK_SECRET:}
+    task-app-id: ${TODAYEAT_MODEL_TASK_APP_ID:}

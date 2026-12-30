@@ -1,0 +1,6 @@
+.screen { padding: 36rpx; color: #26261e; }
+.status { margin: 16rpx 0 24rpx; }
+.item { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; padding: 16rpx 0; }
+.item input { flex: 1; padding: 16rpx; background: #fff; border: 1px solid #d6cbb9; }
+.item button { margin: 0; }
+button { margin-top: 22rpx; }

@@ -2,9 +2,9 @@ param([ValidateSet('approved', 'denied')][string]$MiniappSession = 'approved')
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $state = Join-Path $PSScriptRoot '.local-session'
-$compose = Join-Path $PSScriptRoot 'docker-compose.local-session.yml'
+$compose = Join-Path $PSScriptRoot 'docker-compose.yml'
 $api = 'http://127.0.0.1:18080/api/v1'
-$db = 'todayeat_phase1_local'
+$db = 'todayeat'
 
 function Assert-NativeSuccess($message) {
     if ($LASTEXITCODE -ne 0) { throw $message }
@@ -40,8 +40,8 @@ if (-not (Test-Path -LiteralPath $runtimeFile)) {
 SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='$db';
 SELECT COUNT(*) FROM mysql.user WHERE User IN ('phase1_local_run','phase1_local_migrate');
 "@
-    if ($existing.Count -ne 2 -or $existing[0] -ne '0' -or $existing[1] -ne '0') {
-        throw 'The local database or dedicated users already exist. Preserve them and recover existing local configuration.'
+    if ($existing.Count -ne 2 -or $existing[0] -ne '1' -or $existing[1] -ne '0') {
+        throw 'The main todayeat database is missing, or dedicated users already exist. Preserve them and recover existing local configuration.'
     }
     $lookup = [Convert]::ToBase64String((New-KeyBytes))
     $runtimePassword = [Convert]::ToBase64String((New-KeyBytes))
@@ -88,7 +88,7 @@ foreach ($action in 'migrate', 'seed') {
     Assert-NativeSuccess "Local database action failed: $action."
 }
 
-docker compose -f $compose up -d --force-recreate --wait --wait-timeout 90
+docker compose -f $compose up -d --force-recreate --wait --wait-timeout 90 server
 Assert-NativeSuccess 'The local session server could not start.'
 try {
     Invoke-RestMethod "$api/sessions" -Method Post -ContentType 'application/json' -Body '{"code":"local-approved"}' | Out-Null
@@ -102,7 +102,7 @@ try {
     $hmac.Dispose()
 }
 $lookupHex = [BitConverter]::ToString($bytes).Replace('-', '')
-$account = Invoke-LocalDb "SELECT BIN_TO_UUID(id) FROM todayeat_phase1_local.account WHERE app_id='todayeat-local' AND lookup_key_version=1 AND openid_lookup=UNHEX('$lookupHex');"
+$account = Invoke-LocalDb "SELECT BIN_TO_UUID(id) FROM todayeat.account WHERE app_id='todayeat-local' AND lookup_key_version=1 AND openid_lookup=UNHEX('$lookupHex');"
 if ($account -isnot [string] -or $account -notmatch '^[a-f0-9-]{36}$') {
     throw 'The synthetic account could not be identified.'
 }

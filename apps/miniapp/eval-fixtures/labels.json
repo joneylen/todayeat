@@ -1,0 +1,22 @@
+{
+  "samplePolicy": "样本不含个人照片。照片来自 Wikimedia Commons 公开缩略图，仅用于可复跑识图验证。",
+  "photos": [
+    { "id": "IMG-01", "file": "photos/img-01-eggs.jpg", "labels": ["鸡蛋"], "source": "Huevo_frito.jpg" },
+    { "id": "IMG-02", "file": "photos/img-02-tomato.jpg", "labels": ["番茄"], "source": "Tomato_je.jpg" },
+    { "id": "IMG-03", "file": "photos/img-03-pepper.jpg", "labels": ["青椒", "红椒", "黄椒"], "source": "Green-Yellow-Red-Pepper-2009.jpg" },
+    { "id": "IMG-04", "file": "photos/img-04-potato.jpg", "labels": ["土豆"], "source": "Patates.jpg" },
+    { "id": "IMG-05", "file": "photos/img-05-carrot.jpg", "labels": ["胡萝卜"], "source": "Vegetable-Carrot-Bundle-wStalks.jpg" },
+    { "id": "IMG-06", "file": "photos/img-06-onion.jpg", "labels": ["洋葱"], "source": "Mixed_onions.jpg" },
+    { "id": "IMG-07", "file": "photos/img-07-tofu.jpg", "labels": ["豆腐"], "source": "Japanese_SilkyTofu_(Kinugoshi_Tofu).JPG" },
+    { "id": "IMG-08", "file": "photos/img-08-cabbage.jpg", "labels": ["卷心菜"], "source": "Cabbage_and_cross_section_on_white.jpg" },
+    { "id": "IMG-09", "file": "photos/img-09-cucumber.jpg", "labels": ["黄瓜"], "source": "ARS_cucumber.jpg" },
+    { "id": "IMG-10", "file": "photos/img-10-eggplant.jpg", "labels": ["茄子"], "source": "Solanum_melongena_24_08_2012_(1).JPG" }
+  ],
+  "ingredientCases": [
+    { "id": "CASE-R01", "items": ["鸡蛋"] },
+    { "id": "CASE-R02", "items": ["番茄", "鸡蛋"] },
+    { "id": "CASE-R03", "items": ["青椒", "土豆"] },
+    { "id": "CASE-R04", "items": ["胡萝卜", "洋葱", "土豆"] },
+    { "id": "CASE-R05", "items": ["豆腐", "卷心菜"] }
+  ]
+}

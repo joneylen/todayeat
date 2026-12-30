@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 project.private.config.json
+/apps/miniapp/config/cloudbase-eval.local.json
 
 # 临时任务入口与截图
 .agent-reviews/inbox/

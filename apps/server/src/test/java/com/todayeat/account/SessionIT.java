@@ -38,7 +38,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "todayeat.model.maintenance-enabled=false")
 @Import(SessionIT.Probe.class)
 class SessionIT {
     private static final Instant NOW = Instant.parse("2026-12-28T00:00:00Z");

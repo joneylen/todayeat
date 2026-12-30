@@ -1,0 +1,19 @@
+<view class="screen">
+  <view wx:if="{{busy}}" class="status">{{busy}}</view>
+  <view wx:if="{{message}}" class="status">{{message}}</view>
+  <view wx:if="{{editable}}">
+    <view wx:for="{{items}}" wx:key="*this" class="item">
+      <text>{{item}}</text>
+      <button size="mini" data-index="{{index}}" bindtap="remove" disabled="{{!!busy || checking}}">删除</button>
+    </view>
+    <view wx:if="{{!items.length}}" class="status">请至少添加一项食材。</view>
+    <view class="item">
+      <input value="{{input}}" placeholder="补充食材" bindinput="input" bindconfirm="add" disabled="{{!!busy || checking}}" />
+      <button size="mini" bindtap="add" disabled="{{!!busy || checking}}">添加</button>
+    </view>
+    <button wx:if="{{!checking}}" bindtap="generate" disabled="{{!items.length || !!busy || limited}}" type="primary">生成菜谱</button>
+  </view>
+  <button wx:if="{{checking}}" bindtap="check" disabled="{{!!busy}}">核对上次结果</button>
+  <button wx:if="{{!editable && !checking && !busy}}" bindtap="recognize" disabled="{{limited}}">用原图重新识别</button>
+  <button bindtap="reselect" disabled="{{!!busy}}">重新选图</button>
+</view>

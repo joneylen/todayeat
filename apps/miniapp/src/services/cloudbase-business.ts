@@ -1,0 +1,103 @@
+import { cloudbaseBusinessEnabled, cloudbaseEnvId, cloudbaseFunctionName } from './environment'
+import { FlowError } from './flow-api'
+
+export type ModelTask = {
+  taskId: string
+  operationId: string
+  attemptId: string
+  kind: string
+  model: string
+  inputDigest: string
+  expiresAt: number
+  appId: string
+  signature: string
+  items?: string[]
+}
+
+type CloudApi = {
+  init: (options: { env: string }) => void
+  callFunction: (options: { name: string; data: Record<string, unknown> }) => Promise<{ result?: unknown }>
+  CDN?: (options: { type: 'filePath'; filePath: string }) => unknown
+}
+
+// Leave space for the task envelope and base64 expansion on mobile clients.
+const INLINE_IMAGE_BYTES = 96 * 1024
+let cloudReady = false
+
+function cloud(): CloudApi {
+  const api = (wx as unknown as { cloud?: CloudApi }).cloud
+  if (!cloudbaseBusinessEnabled || !cloudbaseEnvId || !cloudbaseFunctionName) {
+    throw new FlowError('SERVICE_UNAVAILABLE')
+  }
+  if (!api || typeof api.init !== 'function' || typeof api.callFunction !== 'function') {
+    throw new FlowError('SERVICE_UNAVAILABLE')
+  }
+  if (!cloudReady) {
+    api.init({ env: cloudbaseEnvId })
+    cloudReady = true
+  }
+  return api
+}
+
+function readBase64(filePath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    wx.getFileSystemManager().readFile({
+      filePath,
+      encoding: 'base64',
+      success: result => {
+        const data = typeof result.data === 'string' ? result.data : ''
+        if (!data) reject(new FlowError('RECOGNITION_FAILED'))
+        else resolve(data)
+      },
+      fail: () => reject(new FlowError('RECOGNITION_FAILED'))
+    })
+  })
+}
+
+function fileSize(filePath: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    wx.getFileSystemManager().stat({
+      path: filePath,
+      success: ({ stats }) => {
+        if (Array.isArray(stats) || !(stats.size > 0)) reject(new FlowError('RECOGNITION_FAILED'))
+        else resolve(stats.size)
+      },
+      fail: () => reject(new FlowError('RECOGNITION_FAILED'))
+    })
+  })
+}
+
+export async function runModelTask(task: ModelTask, imagePath: string, timeoutMs: number): Promise<Record<string, unknown>> {
+  if (!cloudbaseBusinessEnabled) throw new FlowError('SERVICE_UNAVAILABLE')
+  if (task.model !== 'hy4-flash') throw new FlowError('INVALID_INPUT')
+  const started = Date.now()
+  const api = cloud()
+  const data: Record<string, unknown> = { task }
+  if (task.kind === 'RECOGNIZE') {
+    if (!imagePath) throw new FlowError('IMAGE_EXPIRED')
+    if (await fileSize(imagePath) >= INLINE_IMAGE_BYTES) {
+      if (typeof api.CDN !== 'function') throw new FlowError('SERVICE_UNAVAILABLE')
+      data.imageUrl = api.CDN({ type: 'filePath', filePath: imagePath })
+    } else {
+      data.imageBase64 = await readBase64(imagePath)
+    }
+  } else {
+    data.items = task.items || []
+  }
+  const remaining = timeoutMs - (Date.now() - started)
+  if (remaining <= 0) throw new FlowError('TIMEOUT')
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  const called = api.callFunction({ name: cloudbaseFunctionName, data })
+  const timer = new Promise<never>((_, reject) => {
+    timeout = setTimeout(() => reject(new FlowError('TIMEOUT')), remaining)
+  })
+  const reply = await Promise.race([called, timer]).finally(() => {
+    if (timeout !== undefined) clearTimeout(timeout)
+  })
+  const result = reply && typeof reply === 'object' ? (reply as { result?: { ok?: boolean; code?: string; result?: Record<string, unknown> } }).result : undefined
+  if (!result || result.ok !== true || !result.result) {
+    const code = result?.code === 'TIMEOUT' ? 'TIMEOUT' : result?.code === 'BAD_SIGNATURE' ? 'INVALID_INPUT' : 'SERVICE_UNAVAILABLE'
+    throw new FlowError(code)
+  }
+  return result.result
+}

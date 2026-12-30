@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
-const { login, LoginError } = require('../miniprogram/services/session-api.js')
-const { SessionState } = require('../miniprogram/state/session.js')
+const output = process.env.TODAYEAT_MINIAPP_OUTPUT ?? 'target/test'
+const { login, LoginError } = require(`../${output}/services/session-api.js`)
+const { SessionState } = require(`../${output}/state/session.js`)
 
 const NOW = Date.parse('2026-12-28T00:00:00Z')
 const session = { token: 'synthetic-session', expiresAt: '2026-12-29T00:00:00Z' }
@@ -74,4 +75,14 @@ test('重复点击复用在途登录，24 小时边界重新登录，冷启动�
   const cold = new SessionState(() => Promise.reject(new LoginError('LOGIN_UNAVAILABLE')), () => now)
   assert.equal(cold.active(), undefined)
   assert.equal(cold.current().status, 'loading')
+})
+
+test('预览会话失败仍留在拍照页，不进入微信登录失败', async () => {
+  const state = new SessionState(() => Promise.reject(new LoginError('LOGIN_UNAVAILABLE')), () => NOW, true)
+  assert.equal(state.current().status, 'ready')
+  const failed = await state.login()
+  assert.equal(failed.status, 'ready')
+  assert.equal(failed.title, '今天吃啥')
+  assert.match(failed.description, /局域网测试会话/)
+  assert.equal(state.active(), undefined)
 })

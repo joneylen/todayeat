@@ -1,0 +1,24 @@
+<view class="screen">
+  <view class="title">模型验证</view>
+  <view class="status">{{reason}}</view>
+  <view wx:if="{{!allowed}}" class="note">该入口默认关闭，不改变一期首页与业务链路。</view>
+  <block wx:if="{{allowed}}">
+    <view class="note">hy4-flash 识图；固定食材分别交给 hy4-flash 与 deepseek-v4.1-flash 生成菜谱。30 秒超时并忽略迟到结果。</view>
+    <view class="line">照片样本</view>
+    <button wx:for="{{photoCases}}" wx:key="id" size="mini" data-index="{{index}}" bindtap="pickPhoto">{{item.id}}</button>
+    <image class="preview" mode="aspectFit" src="{{photoPath}}" />
+    <view class="line">{{photoTitle}} ｜ 标签：{{photoLabels}}</view>
+    <button bindtap="recognizePhoto" disabled="{{!!busy}}" loading="{{busy === '正在识别'}}">hy4-flash 识别当前照片</button>
+    <view wx:if="{{recognized}}" class="line">识别：{{recognized}}</view>
+    <view class="line">固定食材用例</view>
+    <button wx:for="{{recipeCases}}" wx:key="id" size="mini" data-index="{{index}}" bindtap="pickRecipe">{{item.id}}</button>
+    <view class="line">当前清单：{{recipeItems}}</view>
+    <button bindtap="generateRecipes" disabled="{{!!busy}}" loading="{{busy === '正在对照生成'}}">同一清单对照生成菜谱</button>
+    <view wx:if="{{hyRecipe}}" class="line">hy4-flash：{{hyRecipe}}</view>
+    <view wx:if="{{dsRecipe}}" class="line">deepseek-v4.1-flash：{{dsRecipe}}</view>
+    <view wx:if="{{busy}}" class="status">{{busy}}</view>
+    <view wx:if="{{message}}" class="status">{{message}}</view>
+    <view class="line">本机记录</view>
+    <view class="report">{{report}}</view>
+  </block>
+</view>

@@ -1,0 +1,6 @@
+.screen { padding: 36rpx; color: #26261e; }
+.title { font-size: 48rpx; font-weight: 700; }
+.section { font-size: 34rpx; font-weight: 600; margin-top: 34rpx; }
+.line { display: flex; justify-content: space-between; padding: 16rpx 0; border-bottom: 1px solid #e5dccc; }
+.step, .status { margin: 20rpx 0; line-height: 1.5; }
+button { margin-top: 22rpx; }

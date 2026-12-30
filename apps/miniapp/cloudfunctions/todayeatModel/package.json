@@ -1,0 +1,12 @@
+{
+  "name": "todayeatModel",
+  "version": "1.0.0",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "4.0.3-beta.2",
+    "sax": "1.8.1"
+  },
+  "overrides": {
+    "sax": "1.8.1"
+  }
+}

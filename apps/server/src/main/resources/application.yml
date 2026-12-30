@@ -1,4 +1,9 @@
 spring:
+  servlet:
+    multipart:
+      resolve-lazily: true
+      max-file-size: 8MB
+      max-request-size: 9MB
   datasource:
     url: ${TODAYEAT_DB_URL}
     username: ${TODAYEAT_DB_USER}
@@ -9,6 +14,8 @@ spring:
     deserialization:
       fail-on-reading-dup-tree-key: true
 server:
+  tomcat:
+    max-swallow-size: 10MB
   error:
     include-message: never
 management:
@@ -27,3 +34,5 @@ todayeat:
     write-version: ${TODAYEAT_OPENID_LOOKUP_WRITE_VERSION}
     internal-access-enabled: ${TODAYEAT_INTERNAL_ACCESS_ENABLED:false}
     internal-allowlist-path: ${TODAYEAT_INTERNAL_ALLOWLIST_PATH:}
+  model:
+    quota-override-path: ${TODAYEAT_QUOTA_OVERRIDE_PATH:}

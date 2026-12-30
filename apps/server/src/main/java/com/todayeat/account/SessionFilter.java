@@ -27,7 +27,7 @@ class SessionFilter extends OncePerRequestFilter {
     private static final Logger LOG = LoggerFactory.getLogger(SessionFilter.class);
     private static final PathPattern API_PATH = PathPatternParser.defaultInstance.parse("/api/v1/**");
     private static final PathPattern LOGIN_PATH = PathPatternParser.defaultInstance.parse(SessionController.PATH);
-    static final String ACCOUNT_ID = "todayeat.accountId";
+    static final String ACCOUNT_ID = ApiResponses.ACCOUNT_ID;
     private final SessionService sessions;
     private final JsonMapper json;
     private final MeterRegistry metrics;

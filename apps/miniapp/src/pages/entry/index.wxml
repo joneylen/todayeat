@@ -1,12 +1,15 @@
 <view class="entry">
   <view class="title">{{title || '正在登录'}}</view>
   <view wx:if="{{description}}" class="description">{{description}}</view>
-  <button wx:if="{{status === 'failed'}}" bindtap="signIn">重试登录</button>
+  <button wx:if="{{status === 'failed'}}" bindtap="signIn">{{retryLabel}}</button>
   <view wx:if="{{status === 'ready'}}">
     <image wx:if="{{imagePath}}" class="preview" mode="aspectFit" src="{{imagePath}}" />
     <view wx:if="{{selectionMessage}}" class="message">{{selectionMessage}}</view>
+    <button wx:if="{{sessionRetry}}" bindtap="retrySession">重试连接</button>
     <button wx:if="{{showSettings}}" bindtap="openSettings">打开设置</button>
-    <button disabled="{{choosing}}" bindtap="takePhoto">{{imagePath ? '重拍' : '拍照'}}</button>
-    <button disabled="{{choosing}}" bindtap="chooseAlbum">{{imagePath ? '重新选图' : '从相册选择'}}</button>
+    <button wx:if="{{imagePath}}" disabled="{{choosing || uploading}}" loading="{{uploading}}" bindtap="submit">上传并识别</button>
+    <button disabled="{{choosing || uploading}}" bindtap="takePhoto">{{imagePath ? '重拍' : '拍照'}}</button>
+    <button disabled="{{choosing || uploading}}" bindtap="chooseAlbum">{{imagePath ? '重新选图' : '从相册选择'}}</button>
   </view>
+  <button wx:if="{{showEval}}" bindtap="openEval">模型验证</button>
 </view>

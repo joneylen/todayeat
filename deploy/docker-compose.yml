@@ -63,6 +63,33 @@ services:
     networks:
       - todayeat
 
+  # 本地后端，连主库 todayeat，宿主 18080
+  server:
+    image: maven:3.9-eclipse-temurin-21
+    container_name: todayeat-server
+    command: ["java", "-jar", "/local/server.jar"]
+    env_file: .local-session/.env.runtime
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: local-session
+      TODAYEAT_INTERNAL_ACCESS_ENABLED: "true"
+      TODAYEAT_INTERNAL_ALLOWLIST_PATH: /local/allowlist.txt
+    volumes:
+      - ./.local-session:/local:ro
+    ports:
+      - "127.0.0.1:18080:8080"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 8
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - todayeat
+
   # Redis 7（本地开发缓存/临时数据，仅本机回环地址暴露）
   redis:
     image: redis:7-alpine

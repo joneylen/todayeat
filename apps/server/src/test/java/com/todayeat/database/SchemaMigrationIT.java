@@ -11,7 +11,11 @@ class SchemaMigrationIT {
     @BeforeEach
     void cleanFixtures() throws Exception {
         try (var db = TestDatabase.connect(); var statement = db.createStatement()) {
-            statement.execute("DROP TABLE IF EXISTS seasoning, ingredient_alias, ingredient, session_token, account, schema_version");
+            statement.execute("""
+                    DROP TABLE IF EXISTS model_task, quota_correction, saved_recipe, recipe_result, quota_bucket, quota_policy,
+                    model_attempt, model_operation, metric_event, image_object, flow,
+                    seasoning, ingredient_alias, ingredient, session_token, account, schema_version
+                    """);
         }
     }
 
@@ -19,10 +23,10 @@ class SchemaMigrationIT {
     void initializesEmptyDatabaseAndSkipsAppliedScripts() throws Exception {
         try (var db = TestDatabase.connect()) {
             SchemaMigration.apply(db);
-            assertThat(count(db, "SELECT COUNT(*) FROM schema_version WHERE state='APPLIED'")).isEqualTo(3);
+            assertThat(count(db, "SELECT COUNT(*) FROM schema_version WHERE state='APPLIED'")).isEqualTo(6);
             execute(db, "UPDATE schema_version SET applied_at = '2001-01-01 00:00:00'");
             SchemaMigration.apply(db);
-            assertThat(count(db, "SELECT COUNT(*) FROM schema_version WHERE applied_at = '2001-01-01'")).isEqualTo(3);
+            assertThat(count(db, "SELECT COUNT(*) FROM schema_version WHERE applied_at = '2001-01-01'")).isEqualTo(6);
         }
     }
 
@@ -53,7 +57,7 @@ class SchemaMigrationIT {
                     + "AND table_name='session_token'")).isZero();
             execute(db, "ALTER TABLE account ADD UNIQUE KEY account_identity(app_id, lookup_key_version, openid_lookup)");
             SchemaMigration.apply(db);
-            assertThat(count(db, "SELECT COUNT(*) FROM schema_version WHERE state='APPLIED'")).isEqualTo(3);
+            assertThat(count(db, "SELECT COUNT(*) FROM schema_version WHERE state='APPLIED'")).isEqualTo(6);
             assertThat(count(db, "SELECT COUNT(*) FROM session_token")).isZero();
         }
     }

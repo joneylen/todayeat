@@ -190,6 +190,10 @@ export class Cooking {
           }
           return
         }
+        // 服务端已受理但本地未能继续时主动释放占用，避免下次新键请求等原操作超时前返回 FLOW_CONFLICT。
+        if (pending.operationId && !pending.decision && error.code !== 'OP_RUNNING') {
+          await this.decide(pending, 'CANCEL').catch(() => {})
+        }
         if (action === 'generate' && error.code === 'GENERATION_FAILED') this.rememberRetry(pending)
         throw error
       }

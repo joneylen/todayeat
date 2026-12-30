@@ -25,6 +25,12 @@ type CloudApi = {
 
 // Leave space for the task envelope and base64 expansion on mobile clients.
 const INLINE_IMAGE_BYTES = 96 * 1024
+const TASK_MODELS: Record<string, string> = {
+  RECOGNIZE: 'hy4-flash',
+  GENERATE: 'deepseek-v4.1-flash',
+  RETRY: 'deepseek-v4.1-flash',
+  REPLACE: 'deepseek-v4.1-flash'
+}
 let cloudReady = false
 
 function cloud(): CloudApi {
@@ -84,7 +90,8 @@ function fileSize(filePath: string): Promise<number> {
 
 export async function runModelTask(task: ModelTask, imagePath: string, timeoutMs: number): Promise<Record<string, unknown>> {
   if (!cloudbaseBusinessEnabled) throw new FlowError('SERVICE_UNAVAILABLE')
-  if (task.model !== 'hy4-flash') throw new FlowError('INVALID_INPUT')
+  const expectedModel = TASK_MODELS[task.kind]
+  if (!expectedModel || task.model !== expectedModel) throw new FlowError('INVALID_INPUT')
   const started = Date.now()
   const api = cloud()
   const data: Record<string, unknown> = { task }

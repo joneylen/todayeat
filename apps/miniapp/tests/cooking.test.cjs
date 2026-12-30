@@ -222,3 +222,100 @@ for (const size of [3, 300 * 1024, 3 * 1024 * 1024]) {
     assert.deepEqual(session.items, ['鸡蛋', '青椒'])
   })
 }
+
+function enableBusinessCloud(t) {
+  const environment = require('../' + output + '/services/environment.js')
+  const previous = {
+    enabled: environment.cloudbaseBusinessEnabled,
+    env: environment.cloudbaseEnvId,
+    name: environment.cloudbaseFunctionName
+  }
+  environment.cloudbaseBusinessEnabled = true
+  environment.cloudbaseEnvId = 'todayeat-dev-d8goa4p68ec12693a'
+  environment.cloudbaseFunctionName = 'todayeatModel'
+  t.after(() => {
+    environment.cloudbaseBusinessEnabled = previous.enabled
+    environment.cloudbaseEnvId = previous.env
+    environment.cloudbaseFunctionName = previous.name
+  })
+}
+
+test('business generate task accepts deepseek-v4.1-flash and submits signed result', async t => {
+  const f = fixture(t)
+  enableBusinessCloud(t)
+  const task = {
+    taskId: 'generate-task', operationId: 'generate', attemptId: 'attempt',
+    kind: 'GENERATE', model: 'deepseek-v4.1-flash', inputDigest: 'abc',
+    expiresAt: Date.now() + 20000, appId: 'wx3d07daa33a436854', signature: 'sig',
+    items: ['鸡蛋', '青椒']
+  }
+  const signed = { taskId: task.taskId, signature: 'result-sig', output: { name: '水煮蛋' } }
+  const calls = []
+  global.wx.cloud = {
+    init() {},
+    callFunction: async options => {
+      calls.push(options)
+      assert.equal(options.name, 'todayeatModel')
+      assert.equal(options.data.task.model, 'deepseek-v4.1-flash')
+      assert.equal(options.data.task.kind, 'GENERATE')
+      assert.deepEqual(options.data.items, ['鸡蛋', '青椒'])
+      return { result: { ok: true, result: signed } }
+    }
+  }
+  f.expected('POST', '/recognitions', recognition)
+  await f.session.recognize()
+  f.expected('POST', '/recipes', { operationId: 'generate', state: 'TASK', budgetRemainingMs: 10000, task },
+    { recognitionId: 'recognition', items: ['鸡蛋', '青椒'], version: 0 })
+  f.expected('POST', '/operations/generate/model-result', candidate, { taskId: task.taskId, result: signed })
+  f.expected('PUT', '/operations/generate/decision', { state: 'DELIVERED', version: 1, resultId: 'first' },
+    { action: 'ACCEPT', resultId: 'first', baseVersion: 0 })
+  await f.session.generate()
+  assert.equal(calls.length, 1)
+  assert.equal(f.session.page, 'recipe')
+  assert.equal(f.session.result.recipe.name, '水煮蛋')
+  assert.equal(f.waiting.length, 0)
+})
+
+test('mismatched task model is rejected and releases the accepted operation before the next generate', async t => {
+  const f = fixture(t)
+  enableBusinessCloud(t)
+  let cloudCalls = 0
+  global.wx.cloud = {
+    init() {},
+    callFunction: async () => {
+      cloudCalls++
+      throw new Error('cloud function must not be called for a mismatched task model')
+    }
+  }
+  f.expected('POST', '/recognitions', recognition)
+  await f.session.recognize()
+  const wrong = {
+    taskId: 'wrong-model', operationId: 'generate', attemptId: 'attempt',
+    kind: 'GENERATE', model: 'hy4-flash', inputDigest: 'abc',
+    expiresAt: Date.now() + 20000, appId: 'wx3d07daa33a436854', signature: 'sig', items: ['鸡蛋', '青椒']
+  }
+  f.expected('POST', '/recipes', { operationId: 'generate', state: 'TASK', budgetRemainingMs: 10000, task: wrong })
+  f.expected('PUT', '/operations/generate/decision', { state: 'CANCELLED' }, { action: 'CANCEL' })
+  await f.session.generate()
+  assert.equal(cloudCalls, 0)
+  assert.equal(f.session.page, 'confirm')
+  assert.equal(f.session.message, '请检查食材名称和数量。')
+  assert.equal(f.session.checking, false)
+  assert.equal(f.waiting.length, 0)
+
+  // The next click uses a fresh key and succeeds with the recipe model instead of hitting FLOW_CONFLICT.
+  const valid = { ...wrong, taskId: 'valid-model', model: 'deepseek-v4.1-flash' }
+  const signed = { taskId: valid.taskId, signature: 'result-sig', output: { name: '水煮蛋' } }
+  global.wx.cloud.callFunction = async options => {
+    cloudCalls++
+    assert.equal(options.data.task.model, 'deepseek-v4.1-flash')
+    return { result: { ok: true, result: signed } }
+  }
+  f.expected('POST', '/recipes', { operationId: 'generate', state: 'TASK', budgetRemainingMs: 10000, task: valid })
+  f.expected('POST', '/operations/generate/model-result', candidate, { taskId: valid.taskId, result: signed })
+  f.expected('PUT', '/operations/generate/decision', { state: 'DELIVERED', version: 1, resultId: 'first' })
+  await f.session.generate()
+  assert.equal(cloudCalls, 1)
+  assert.equal(f.session.page, 'recipe')
+  assert.equal(f.waiting.length, 0)
+})

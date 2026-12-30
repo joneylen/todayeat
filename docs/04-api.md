@@ -170,3 +170,5 @@ API-008 的三类客户端事件统一由服务端赋 reason 为空串，落库�
 - API-013 `PUT /api/v1/gallery/images/{key}/names` 提交 `{"names":["别名1","别名2"]}` 设置该图别名列表（替换语义，NFC 规范化、限长 64、去重；与主名相同项忽略），返回 `{key,kind,name,aliases}`；`GET /api/v1/gallery/images/{key}/names` 读取相同结构。仅能为已存在的 `gallery_image` 设置，不存在返回 404；与另一张图主名或别名冲突返回 409；不会创建图库任务、改变状态或触发生图。需要独立运维账号与 `X-Gallery-Operator-Key`，普通会话或缺少有效运维密钥返回 403。
 
 CHG-036 扩展 API-010。`RECIPE` 可附 `resultId`，对属于会话、当前已交付且未过期的结果内的缺图菜名返回可选 `tasks`（`key`、`kind`、`name`、`expires`、`signature`）。客户端独立调用图库云函数的 `auto` 模式。响应如含回执，再随查询提交 `receipts`（最多 7 项，每项为 `{name,receipt}`）。服务端校验该菜名的持久文件 ID 和专用回执签名后幂等发布。未附结果凭据或回执的普通查询保持兼容。
+
+CHG-037 扩展 `INGREDIENT`。可附 `recognitionId`，仅对属于会话、当前流程最近已交付且未超过 30 分钟的识别清单内的缺图食材返回 `tasks`。当展示名与字典规范名不同时，任务的 `name` 是签名规范名，`lookupName` 是原查询名。成功回执随 `INGREDIENT` 查图发布，单次最多 20 项。同类主名与别名优先查询现有图片。未附 `recognitionId` 的查询继续支持读取现有图库。

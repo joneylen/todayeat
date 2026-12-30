@@ -135,4 +135,4 @@ TASK-015 在内测前执行 TC-027。运维负责人提交带部署版本、并�
 
 仅在指定开发环境操作。先查看赠送生图包有效期、余额与模型，核实可抵扣后才执行小批。对照赠送包实际扣减后，才可授权余下批次。运维参数和恢复步骤见 [一期图库运行记录](./phase1-gallery.md)。
 
-CHG-036 菜谱自动补图复用 `todayeatGallery` 与现有云存储和签名配置。`auto` 仅接收业务后端为已交付菜谱签发的票。自动生图使用当前微信身份的成长计划生图资源，`TODAYEAT_GALLERY_AUTO_IMAGE_ENABLED=false` 可暂停自动生图，继续从 Wikimedia Commons 查找 CC0 照片。可用 `TODAYEAT_GALLERY_COMMONS_USER_AGENT` 设置图库请求标识。云端以 `-auto` 对象与标记保存自动补图，手工批次仍按原运维流程执行。自动文件上传后下发签名凭据，后端接收即发布。
+CHG-036、CHG-037 自动补图复用 `todayeatGallery` 与现有云存储和签名配置。`auto` 只接收业务后端为已交付菜谱或当前识别食材签发的票。自动生图使用当前微信身份的成长计划生图资源，`TODAYEAT_GALLERY_AUTO_IMAGE_ENABLED=false` 可暂停自动生图，继续从 Wikimedia Commons 查找 CC0 照片。可用 `TODAYEAT_GALLERY_COMMONS_USER_AGENT` 设置图库请求标识。云端以 `-auto` 对象与标记保存自动补图，手工批次仍按原运维流程执行。自动文件上传后下发签名凭据，后端接收即发布。

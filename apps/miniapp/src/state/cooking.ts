@@ -70,6 +70,7 @@ export class Cooking {
   }
 
   get editable() { return !!this.recognition && this.now() < this.recognition.until }
+  get recognitionId() { return this.editable ? this.recognition?.id : undefined }
   get checking() { return !!this.pending }
   get limited() { return this.now() < this.blockedUntil }
   get dishes() { return this.result?.dishes ?? (this.result ? [this.result.recipe] : []) }

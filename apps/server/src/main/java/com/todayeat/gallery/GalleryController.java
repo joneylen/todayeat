@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
@@ -50,33 +51,43 @@ class GalleryController {
         requireList(input.names());
         var account = request.getAttribute(ApiResponses.ACCOUNT_ID);
         boolean recipe = "RECIPE".equals(input.kind());
-        boolean automatic = recipe && account instanceof UUID && cloudConfigured();
+        boolean automatic = account instanceof UUID && cloudConfigured();
         if (input.receipts() != null) {
-            if (!automatic || input.receipts().size() > 7) throw ApiError.INVALID_INPUT.exception();
+            if (!automatic || input.receipts().size() > (recipe ? 7 : 20)) throw ApiError.INVALID_INPUT.exception();
             for (AutoReceipt result : input.receipts()) {
                 if (result == null || !input.names().contains(result.name())) throw ApiError.INVALID_INPUT.exception();
-                Entry entry = entry("RECIPE", result.name());
+                Entry entry = entry(input.kind(), result.name());
                 Receipt receipt = result.receipt();
                 validateReceipt(entry.key(), receipt, true);
                 gallery.publishAutomatic(entry, receipt.fileId(), receipt.requestId(), receipt.elapsedMs());
             }
         }
-        Set<String> allowed = automatic && input.resultId() != null
-                ? Set.copyOf(gallery.deliveredRecipeNames((UUID) account, input.resultId())) : Set.of();
+        Set<String> allowed = automatic ? automaticNames(input, (UUID) account) : Set.of();
         var images = new ArrayList<Hit>();
         var tasks = new ArrayList<Ticket>();
         for (String name : input.names().stream().distinct().toList()) {
             Entry entry = entry(input.kind(), name);
-            boolean canEnrich = allowed.contains(name) && supportedName(entry.name());
+            boolean canEnrich = allowed.contains(recipe ? name : entry.name()) && supportedName(entry.name());
             Job job = canEnrich ? gallery.findByName(entry.kind(), entry.name())
                     : gallery.findPublished(entry.kind(), entry.name());
             if (job != null && "PUBLISHED".equals(job.state())) {
                 images.add(new Hit(name, job.fileId()));
             } else if (job == null && canEnrich) {
-                tasks.add(ticket(entry.key(), entry.kind(), entry.name(), true));
+                tasks.add(ticket(entry.key(), entry.kind(), entry.name(), name.equals(entry.name()) ? null : name, true));
             }
         }
         return ok(request, tasks.isEmpty() ? Map.of("items", images) : Map.of("items", images, "tasks", tasks));
+    }
+
+    private Set<String> automaticNames(Lookup input, UUID account) {
+        if ("RECIPE".equals(input.kind()) && input.resultId() != null) {
+            return Set.copyOf(gallery.deliveredRecipeNames(account, input.resultId()));
+        }
+        if ("INGREDIENT".equals(input.kind()) && input.recognitionId() != null) {
+            return gallery.deliveredIngredientNames(account, input.recognitionId()).stream()
+                    .map(name -> entry("INGREDIENT", name).name()).collect(Collectors.toSet());
+        }
+        return Set.of();
     }
 
     @PutMapping("/images/{key}/names")
@@ -129,7 +140,7 @@ class GalleryController {
                 requireCloud();
                 gallery.dispatch(key);
                 if (!"DISPATCHED".equals(find(key).state())) throw ApiError.FLOW_CONFLICT.exception();
-                yield ok(request, ticket(key, job.kind(), job.name(), false));
+                yield ok(request, ticket(key, job.kind(), job.name(), null, false));
             }
             case "receipt" -> {
                 requireCloud();
@@ -186,11 +197,11 @@ class GalleryController {
         return cloudKey.length() >= 32 && filePrefix.matches("cloud://[a-zA-Z0-9.-]+/todayeat-gallery/");
     }
 
-    private Ticket ticket(String key, String kind, String name, boolean automatic) {
+    private Ticket ticket(String key, String kind, String name, String lookupName, boolean automatic) {
         long expires = Instant.now().plusSeconds(300).getEpochSecond();
         String context = automatic ? "auto-ticket" : "ticket";
         return new Ticket(key, kind, name, expires,
-                sign(context + "\n" + key + "\n" + kind + "\n" + name + "\n" + expires));
+                sign(context + "\n" + key + "\n" + kind + "\n" + name + "\n" + expires), lookupName);
     }
 
     private void validateReceipt(String key, Receipt receipt, boolean automatic) {
@@ -256,15 +267,18 @@ class GalleryController {
                 .body(new ApiResponses.Success<>("OK", ApiResponses.requestId(request), data));
     }
 
-    record Lookup(String kind, List<String> names, UUID resultId, List<AutoReceipt> receipts) {
-        Lookup(String kind, List<String> names) { this(kind, names, null, null); }
+    record Lookup(String kind, List<String> names, UUID resultId, UUID recognitionId, List<AutoReceipt> receipts) {
+        Lookup(String kind, List<String> names) { this(kind, names, null, null, null); }
+        Lookup(String kind, List<String> names, UUID resultId, List<AutoReceipt> receipts) {
+            this(kind, names, resultId, null, receipts);
+        }
     }
     record Hit(String name, String fileId) {}
     record AliasNames(List<String> names) {}
     record ImageNames(String key, String kind, String name, List<String> aliases) {}
     record Item(String kind, String name) {}
     record Batch(List<Item> items) {}
-    record Ticket(String key, String kind, String name, long expires, String signature) {}
+    record Ticket(String key, String kind, String name, long expires, String signature, String lookupName) {}
     record Receipt(String fileId, String requestId, int elapsedMs, String signature) {}
     record AutoReceipt(String name, Receipt receipt) {}
 }

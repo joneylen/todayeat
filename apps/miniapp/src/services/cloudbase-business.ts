@@ -17,7 +17,8 @@ export type ModelTask = {
     replaceDish?: {dishId: string; name: string}; otherDishNames?: string[]; previousDishNames?: string[]}
 }
 
-export type GalleryTask = {key: string; kind: 'RECIPE'; name: string; expires: number; signature: string}
+export type GalleryTask = {key: string; kind: 'INGREDIENT' | 'RECIPE'; name: string; lookupName?: string;
+  expires: number; signature: string}
 export type GalleryReceipt = {fileId: string; requestId: string; elapsedMs: number; signature: string}
 
 type CloudApi = {

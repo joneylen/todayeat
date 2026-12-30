@@ -49,7 +49,7 @@ Page({
       wx.redirectTo({url: '/pages/recipe/index', fail: () => this.setData({visible: true, message: '菜谱已就绪，请再次打开。'})})
       return
     }
-    this.gallery?.sync('INGREDIENT', flow.items, token, thumbnails => this.setData({thumbnails}))
+    this.gallery?.sync('INGREDIENT', flow.items, token, thumbnails => this.setData({thumbnails}), flow.recognitionId)
     const minDishes = Math.min(flow.diners + 1, 6)
     this.setData({items: flow.items, diners: flow.diners, minDishes, maxDishes: minDishes + 1,
       busy: flow.busy, message: flow.message,

@@ -1,5 +1,6 @@
 const API = 'https://commons.wikimedia.org/w/api.php'
-const DOWNLOAD_HOST = 'upload.wikimedia.org'
+const DOWNLOAD_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org']
+const EXACT_FILES = new Map([['番茄炒蛋', '183835239']])
 const NAMES = new Map([
   ['番茄炒蛋', ['番茄炒鸡蛋', '西红柿炒鸡蛋', '西紅柿炒雞蛋', 'Tomato with egg', 'Stir-fried tomato and scrambled eggs']],
   ['麻婆豆腐', ['Mapo doufu', 'Mapo tofu']],
@@ -18,7 +19,9 @@ function photo(page, labels) {
       || !['image/jpeg', 'image/png'].includes(image.mime)) return undefined
   const metadata = image.extmetadata || {}
   const license = metadata.LicenseUrl?.value || ''
-  if (!/^https?:\/\/creativecommons\.org\/publicdomain\/zero\/1\.0\/?$/i.test(license)) return undefined
+  if (!/^https?:\/\/creativecommons\.org\/publicdomain\/zero\/1\.0(?:\/deed\.[a-z-]+)?\/?$/i.test(license)) {
+    return undefined
+  }
 
   const title = String(page.title).replace(/^File:/i, '').replace(/\.(?:jpe?g|png)$/i, '')
   const categories = String(metadata.Categories?.value || '').split('|')
@@ -26,30 +29,36 @@ function photo(page, labels) {
   if (!matches) return undefined
 
   const url = new URL(image.thumburl || image.url)
-  if (url.protocol !== 'https:' || url.hostname !== DOWNLOAD_HOST || url.username || url.password || url.port) return undefined
+  if (url.protocol !== 'https:' || !DOWNLOAD_HOSTS.includes(url.hostname) || url.username || url.password || url.port) return undefined
   return {url: url.href, requestId: `commons:${page.pageid}`}
 }
 
 async function findCommons(name, {query, download, format}) {
-  const translations = NAMES.get(name) || []
-  const terms = [name, ...translations]
-  const labels = new Set(terms.map(label))
-  const url = new URL(API)
-  url.search = new URLSearchParams({action: 'query', generator: 'search', gsrnamespace: '6', gsrlimit: '15',
-    gsrsearch: terms.map(term => `"${term}"`).join(' OR '), prop: 'imageinfo', iiprop: 'url|mime|extmetadata',
-    iiurlwidth: '1024', format: 'json', formatversion: '2'}).toString()
-  const payload = await query(url.href)
-  const pages = Array.isArray(payload?.query?.pages) ? payload.query.pages : []
+  const canonical = [...NAMES].find(([key, aliases]) => key === name || aliases.includes(name))?.[0] || name
+  const translations = NAMES.get(canonical) || []
+  const labels = new Set([canonical, ...translations].map(label))
+  const file = EXACT_FILES.get(canonical)
+  const searchNames = [canonical, translations.find(term => /^[a-z]/i.test(term))].filter(Boolean)
+  const searches = searchNames.map(term => ({generator: 'search', gsrnamespace: '6', gsrlimit: '10',
+    gsrsearch: `intitle:"${term}"`}))
+  if (file) searches.unshift({pageids: file})
   let downloads = 0
-  for (const page of pages) {
-    try {
-      const candidate = photo(page, labels)
-      if (!candidate) continue
-      if (++downloads > 2) break
-      const bytes = await download(candidate.url, [DOWNLOAD_HOST])
-      if (format(bytes)) return {bytes, requestId: candidate.requestId}
-    } catch {
-      // A broken file can be skipped while looking for a usable match.
+  for (const search of searches) {
+    const url = new URL(API)
+    url.search = new URLSearchParams({action: 'query', prop: 'imageinfo', iiprop: 'url|mime|extmetadata',
+      iiurlwidth: '960', format: 'json', formatversion: '2', ...search}).toString()
+    const payload = await query(url.href).catch(() => undefined)
+    const pages = Array.isArray(payload?.query?.pages) ? payload.query.pages : []
+    for (const page of pages) {
+      try {
+        const candidate = photo(page, labels)
+        if (!candidate) continue
+        if (++downloads > 2) return undefined
+        const bytes = await download(candidate.url, DOWNLOAD_HOSTS)
+        if (format(bytes)) return {bytes, requestId: candidate.requestId}
+      } catch {
+        // A broken file can be skipped while looking for a usable match.
+      }
     }
   }
 }

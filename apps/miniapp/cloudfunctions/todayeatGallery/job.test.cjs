@@ -142,18 +142,19 @@ test('Commons limits automatic picks to a matching CC0 photo on the official fil
     {pageid: 2, title: 'File:Tomato with egg.jpg', imageinfo: [{mime: 'image/jpeg',
       url: 'https://upload.wikimedia.org/restricted.jpg', extmetadata: {LicenseUrl: {value: 'https://creativecommons.org/licenses/by-nc/4.0/'}}}]},
     {pageid: 3, title: 'File:Tomato with egg.jpg', imageinfo: [{mime: 'image/jpeg',
-      url: 'https://upload.wikimedia.org/egg.jpg', extmetadata: {LicenseUrl: {value: 'https://creativecommons.org/publicdomain/zero/1.0/'}}}]}
+      size: 2000000, url: 'https://upload.wikimedia.org/egg.jpg', thumburl: 'https://thumb.wikimedia.org/egg.jpg',
+      extmetadata: {LicenseUrl: {value: 'http://creativecommons.org/publicdomain/zero/1.0/deed.en'}}}]}
   ]
   const result = await findCommons('番茄炒蛋', {
     query: async address => {
       const query = new URL(address)
       assert.equal(query.hostname, 'commons.wikimedia.org')
-      assert.match(query.searchParams.get('gsrsearch'), /Tomato with egg/)
+      assert.equal(query.searchParams.get('pageids'), '183835239')
       return {query: {pages}}
     },
     download: async (address, hosts) => {
-      assert.equal(address, 'https://upload.wikimedia.org/egg.jpg')
-      assert.deepEqual(hosts, ['upload.wikimedia.org'])
+      assert.equal(address, 'https://thumb.wikimedia.org/egg.jpg')
+      assert.deepEqual(hosts, ['upload.wikimedia.org', 'thumb.wikimedia.org'])
       return Buffer.from('ffd8ffffd9', 'hex')
     },
     format: bytes => bytes.length ? 'jpg' : undefined

@@ -33,29 +33,39 @@ class CookingController {
         fields(body, "clientElapsedMs");
         elapsed(body);
         return success(request, cooking.call(new CookingService.Call(user, id(flowId), id(key), "RECOGNIZE",
-                null, null, null, null, null)));
+                null, null, null, null, null, null, null, null)));
     }
 
     @PostMapping(path = "/flows/{flowId}/recipes", consumes = "application/json")
     ApiResponses.Success<?> recipes(@RequestAttribute(ApiResponses.ACCOUNT_ID) UUID user,
             @PathVariable String flowId, @RequestHeader(name="Idempotency-Key", required=false) String key,
             @RequestBody JsonNode body, HttpServletRequest request) {
-        fields(body, "recognitionId", "items", "version", "retryOf", "clientElapsedMs");
+        fields(body, "recognitionId", "items", "version", "retryOf", "clientElapsedMs", "diners");
         elapsed(body);
         UUID retry = body.has("retryOf") ? id(body.path("retryOf").stringValue()) : null;
+        Integer diners = body.has("diners") ? diners(body.path("diners")) : null;
         return success(request, cooking.call(new CookingService.Call(user, id(flowId), id(key),
                 retry != null ? "RETRY" : "GENERATE", id(body.path("recognitionId").stringValue()), retry,
-                number(body.path("version")), null, RecipeValidator.items(body.path("items"), false))));
+                number(body.path("version")), null, RecipeValidator.items(body.path("items"), false),
+                diners, null, null)));
     }
 
     @PostMapping(path = "/flows/{flowId}/replacements", consumes = "application/json")
     ApiResponses.Success<?> replace(@RequestAttribute(ApiResponses.ACCOUNT_ID) UUID user,
             @PathVariable String flowId, @RequestHeader(name="Idempotency-Key", required=false) String key,
             @RequestBody JsonNode body, HttpServletRequest request) {
-        fields(body, "resultId", "version", "clientElapsedMs");
+        fields(body, "resultId", "version", "clientElapsedMs", "dishId", "scope", "diners");
         elapsed(body);
+        String scope = body.has("scope") ? body.path("scope").stringValue() : null;
+        boolean menu = "MENU".equals(scope);
+        if ((body.has("scope") && !menu) || (menu && body.has("dishId")) || (!menu && body.has("diners"))) {
+            throw ApiError.INVALID_INPUT.exception();
+        }
+        String dishId = body.has("dishId") ? dishId(body.path("dishId")) : null;
+        Integer diners = body.has("diners") ? diners(body.path("diners")) : null;
         return success(request, cooking.call(new CookingService.Call(user, id(flowId), id(key), "REPLACE",
-                null, null, number(body.path("version")), id(body.path("resultId").stringValue()), null)));
+                null, null, number(body.path("version")), id(body.path("resultId").stringValue()), null,
+                diners, dishId, scope)));
     }
 
     @PostMapping(path = "/flows/{flowId}/operations/{operationId}/model-result", consumes = "application/json")
@@ -84,8 +94,9 @@ class CookingController {
     @PutMapping(path = "/saved-recipes/{resultId}", consumes = "application/json")
     ApiResponses.Success<?> save(@RequestAttribute(ApiResponses.ACCOUNT_ID) UUID user,
             @PathVariable String resultId, @RequestBody JsonNode body, HttpServletRequest request) {
-        fields(body);
-        return success(request, cooking.save(user, id(resultId)));
+        fields(body, "dishId");
+        String dishId = body.has("dishId") ? dishId(body.path("dishId")) : null;
+        return success(request, cooking.save(user, id(resultId), dishId));
     }
 
     @GetMapping("/flows/{flowId}/lookups/{requestKey}")
@@ -103,6 +114,20 @@ class CookingController {
             throw ApiError.INVALID_INPUT.exception();
         }
         return value.intValue();
+    }
+
+    private static int diners(JsonNode value) {
+        if (!value.isIntegralNumber() || !value.canConvertToInt()) throw ApiError.INVALID_INPUT.exception();
+        int diners = value.intValue();
+        if (diners < MenuRules.MIN_DINERS || diners > MenuRules.MAX_DINERS) throw ApiError.INVALID_INPUT.exception();
+        return diners;
+    }
+
+    private static String dishId(JsonNode value) {
+        if (!value.isString() || !value.stringValue().matches("[a-zA-Z0-9_-]{1,32}")) {
+            throw ApiError.INVALID_INPUT.exception();
+        }
+        return value.stringValue();
     }
 
     private static void fields(JsonNode body, String... names) {

@@ -12,7 +12,13 @@ export type ModelTask = {
   appId: string
   signature: string
   items?: string[]
+  context?: {items: string[]; mode: 'MENU' | 'REPLACE' | 'MENU_REFRESH'; diners: number;
+    minDishes?: number; maxDishes?: number; sourceResultId?: string; replaceDishId?: string;
+    replaceDish?: {dishId: string; name: string}; otherDishNames?: string[]; previousDishNames?: string[]}
 }
+
+export type GalleryTask = {key: string; kind: 'RECIPE'; name: string; expires: number; signature: string}
+export type GalleryReceipt = {fileId: string; requestId: string; elapsedMs: number; signature: string}
 
 type CloudApi = {
   init: (options: { env: string }) => void
@@ -53,11 +59,17 @@ export async function galleryFileUrls(fileIds: string[]): Promise<Map<string, st
   if (!api.getTempFileURL) return new Map()
   const fileList = Array.from(new Set(fileIds)).filter(id => typeof id === 'string'
     && id.startsWith('cloud://' + cloudbaseEnvId + '.')
-    && /\/todayeat-gallery\/[0-9a-f]{64}(?:-r1)?\.(png|jpg)$/.test(id))
+    && /\/todayeat-gallery\/[0-9a-f]{64}(?:-r1|-auto)?\.(png|jpg)$/.test(id))
   if (!fileList.length) return new Map()
   const reply = await api.getTempFileURL({fileList})
   return new Map(reply.fileList.filter(file => file.status === 0 && fileList.includes(file.fileID)
     && /^https:\/\//.test(file.tempFileURL)).map(file => [file.fileID, file.tempFileURL]))
+}
+
+export async function acquireGalleryPhoto(ticket: GalleryTask): Promise<GalleryReceipt | undefined> {
+  const reply = await cloud().callFunction({name: 'todayeatGallery', data: {mode: 'auto', ticket}})
+  const result = reply.result as {ok?: boolean; receipt?: GalleryReceipt} | undefined
+  return result?.ok === true ? result.receipt : undefined
 }
 
 function readBase64(filePath: string): Promise<string> {
@@ -103,6 +115,8 @@ export async function runModelTask(task: ModelTask, imagePath: string, timeoutMs
     } else {
       data.imageBase64 = await readBase64(imagePath)
     }
+  } else if (task.context) {
+    data.context = task.context
   } else {
     data.items = task.items || []
   }

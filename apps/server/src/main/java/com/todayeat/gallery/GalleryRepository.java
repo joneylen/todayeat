@@ -1,7 +1,9 @@
 package com.todayeat.gallery;
 
 import com.todayeat.common.ApiError;
+import com.todayeat.common.BinaryValues;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -65,15 +67,40 @@ class GalleryRepository {
                 GalleryRepository::job, key).stream().findFirst().orElse(null);
     }
 
-    Job findPublished(String kind, String name) {
+    Job findByName(String kind, String name) {
         return db.query("SELECT " + IMAGE_COLUMNS + """
                  FROM gallery_image g
-                 WHERE g.kind = ? AND g.state = 'PUBLISHED'
+                 WHERE g.kind = ?
                    AND (g.name = ? OR EXISTS (
                        SELECT 1 FROM gallery_image_name n
                        WHERE n.image_key = g.image_key AND n.kind = g.kind AND n.name = ?))
+                 ORDER BY (g.state = 'PUBLISHED') DESC
                  LIMIT 1
                 """, GalleryRepository::job, kind, name, name).stream().findFirst().orElse(null);
+    }
+
+    List<String> deliveredRecipeNames(UUID account, UUID result) {
+        return db.query("""
+                SELECT dish.name FROM recipe_result r
+                JOIN JSON_TABLE(COALESCE(JSON_EXTRACT(r.recipe, '$.dishes'), JSON_ARRAY(r.recipe)),
+                  '$[*]' COLUMNS (name VARCHAR(64) PATH '$.name')) dish
+                WHERE r.id = ? AND r.user_id = ? AND r.state = 'CURRENT' AND r.expires_at > UTC_TIMESTAMP(3)
+                  AND dish.name IS NOT NULL
+                """, (row, ignored) -> row.getString(1), BinaryValues.uuid(result), BinaryValues.uuid(account));
+    }
+
+    Job findPublished(String kind, String name) {
+        Job job = findByName(kind, name);
+        return job != null && "PUBLISHED".equals(job.state()) ? job : null;
+    }
+
+    void publishAutomatic(Entry entry, String fileId, String requestId, int elapsed) {
+        db.update("""
+                INSERT INTO gallery_image (image_key, kind, name, state, file_id, provider_request_id, elapsed_ms)
+                SELECT ?, 'RECIPE', ?, 'PUBLISHED', ?, ?, ?
+                WHERE NOT EXISTS (SELECT 1 FROM gallery_image_name WHERE kind = 'RECIPE' AND name = ?)
+                ON DUPLICATE KEY UPDATE image_key = gallery_image.image_key
+                """, entry.key(), entry.name(), fileId, requestId, elapsed, entry.name());
     }
 
     AliasState findAliases(String key) {

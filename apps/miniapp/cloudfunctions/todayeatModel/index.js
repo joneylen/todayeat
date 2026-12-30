@@ -2,7 +2,7 @@ const cloud = require('wx-server-sdk')
 const https = require('node:https')
 const {
   APP_ID, sha256Hex, verifyTicket, recognitionPrompt, recipePrompt,
-  extractJson, readModelText, itemsDigest, signResult, modelFor
+  extractJson, readModelText, itemsDigest, signResult, modelFor, canonical, prioritizeCommonDishes
 } = require('./task')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV, timeout: 60000 })
@@ -11,7 +11,8 @@ const CDN_HOST = /(^|\.)((tcb\.qcloud\.la)|(tencentcloudapi\.com)|(qcloud\.com)|
 const WECHAT_TEMP_CDN_HOST = 'vweixinf.tc.qq.com'
 const WECHAT_TEMP_CDN_TLS_HOST = 'wxapp.tc.qq.com'
 const MODEL_TIMEOUT_CODES = new Set(['ETIMEDOUT', 'ESOCKETTIMEDOUT'])
-const RESULT_RETURN_MS = 500
+const RECOGNITION_RETURN_MS = 500
+const RECIPE_RETURN_MS = 3_000
 
 function fail(code) {
   return { ok: false, code }
@@ -125,13 +126,20 @@ exports.main = async (event, context) => {
         { type: 'image_url', image_url: { url: `data:${mime};base64,${bytes.toString('base64')}` } }
       ]
     } else {
-      const items = Array.isArray(event.items) ? event.items.map(item => String(item)) : []
-      if (!items.length || itemsDigest(items) !== task.inputDigest) throw new Error('DIGEST')
-      content = recipePrompt(items)
+      const context = event.context
+      if (context && typeof context === 'object' && !Array.isArray(context)) {
+        if (sha256Hex(Buffer.from(canonical(context), 'utf8')) !== task.inputDigest) throw new Error('DIGEST')
+        content = recipePrompt(context)
+      } else {
+        const items = Array.isArray(event.items) ? event.items.map(item => String(item)) : []
+        if (!items.length || itemsDigest(items) !== task.inputDigest) throw new Error('DIGEST')
+        content = recipePrompt(items)
+      }
     }
     stage = 'MODEL_REQUEST'
     modelStartedAt = Date.now()
-    const remaining = task.expiresAt - modelStartedAt - RESULT_RETURN_MS
+    const returnBudget = recognizing ? RECOGNITION_RETURN_MS : RECIPE_RETURN_MS
+    const remaining = task.expiresAt - modelStartedAt - returnBudget
     if (remaining <= 0) throw new Error('TIMEOUT')
     const userCloud = cloud.createNewInstance({
       env: cloud.DYNAMIC_CURRENT_ENV,
@@ -150,6 +158,7 @@ exports.main = async (event, context) => {
     const text = readModelText(response)
     stage = 'MODEL_JSON'
     output = extractJson(text)
+    if (!recognizing) output = prioritizeCommonDishes(output, event.context?.items)
   } catch (error) {
     const message = error && error.message ? error.message : 'MODEL'
     const imageFailure = ['IMAGE_MISSING', 'IMAGE_ORIGIN', 'IMAGE_HTTP', 'IMAGE_SIZE', 'IMAGE_DOWNLOAD', 'IMAGE_DIGEST'].includes(message)

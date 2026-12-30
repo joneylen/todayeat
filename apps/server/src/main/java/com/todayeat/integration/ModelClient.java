@@ -9,7 +9,7 @@ public interface ModelClient {
     enum Dispatch { SENT, NOT_SENT, UNKNOWN }
 
     record Input(UUID operationId, UUID attemptId, int sequence, String kind, int baseVersion, byte[] image,
-                 List<String> items, Instant deadline, String validationFeedback, String schemaVersion) {}
+                 List<String> items, Instant deadline, String validationFeedback, String schemaVersion, JsonNode context) {}
 
     record Evidence(Dispatch dispatch, String type, String reference, Instant at) {}
 

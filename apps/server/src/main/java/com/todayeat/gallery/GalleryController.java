@@ -10,10 +10,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.text.Normalizer;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import javax.crypto.Mac;
@@ -47,12 +48,35 @@ class GalleryController {
     @PostMapping("/lookup")
     Object lookup(@RequestBody Lookup input, HttpServletRequest request) {
         requireList(input.names());
-        var images = input.names().stream().distinct().map(name -> {
+        var account = request.getAttribute(ApiResponses.ACCOUNT_ID);
+        boolean recipe = "RECIPE".equals(input.kind());
+        boolean automatic = recipe && account instanceof UUID && cloudConfigured();
+        if (input.receipts() != null) {
+            if (!automatic || input.receipts().size() > 7) throw ApiError.INVALID_INPUT.exception();
+            for (AutoReceipt result : input.receipts()) {
+                if (result == null || !input.names().contains(result.name())) throw ApiError.INVALID_INPUT.exception();
+                Entry entry = entry("RECIPE", result.name());
+                Receipt receipt = result.receipt();
+                validateReceipt(entry.key(), receipt, true);
+                gallery.publishAutomatic(entry, receipt.fileId(), receipt.requestId(), receipt.elapsedMs());
+            }
+        }
+        Set<String> allowed = automatic && input.resultId() != null
+                ? Set.copyOf(gallery.deliveredRecipeNames((UUID) account, input.resultId())) : Set.of();
+        var images = new ArrayList<Hit>();
+        var tasks = new ArrayList<Ticket>();
+        for (String name : input.names().stream().distinct().toList()) {
             Entry entry = entry(input.kind(), name);
-            Job job = gallery.findPublished(entry.kind(), entry.name());
-            return job != null && "PUBLISHED".equals(job.state()) ? new Hit(name, job.fileId()) : null;
-        }).filter(Objects::nonNull).toList();
-        return ok(request, Map.of("items", images));
+            boolean canEnrich = allowed.contains(name) && supportedName(entry.name());
+            Job job = canEnrich ? gallery.findByName(entry.kind(), entry.name())
+                    : gallery.findPublished(entry.kind(), entry.name());
+            if (job != null && "PUBLISHED".equals(job.state())) {
+                images.add(new Hit(name, job.fileId()));
+            } else if (job == null && canEnrich) {
+                tasks.add(ticket(entry.key(), entry.kind(), entry.name(), true));
+            }
+        }
+        return ok(request, tasks.isEmpty() ? Map.of("items", images) : Map.of("items", images, "tasks", tasks));
     }
 
     @PutMapping("/images/{key}/names")
@@ -81,7 +105,7 @@ class GalleryController {
         for (Item item : input.items()) {
             if (item == null) throw ApiError.INVALID_INPUT.exception();
             Entry entry = entry(item.kind(), item.name());
-            if (!entry.name().matches("[\\p{L}\\p{N}（）()·、 +\\-]{1,64}")) throw ApiError.INVALID_INPUT.exception();
+            if (!supportedName(entry.name())) throw ApiError.INVALID_INPUT.exception();
             byKey.put(entry.key(), entry);
         }
         return ok(request, Map.of("items", gallery.submit(id.toString(), hash(String.join("\n", byKey.keySet())),
@@ -105,13 +129,11 @@ class GalleryController {
                 requireCloud();
                 gallery.dispatch(key);
                 if (!"DISPATCHED".equals(find(key).state())) throw ApiError.FLOW_CONFLICT.exception();
-                long expires = Instant.now().plusSeconds(300).getEpochSecond();
-                String signature = sign("ticket\n" + key + "\n" + job.kind() + "\n" + job.name() + "\n" + expires);
-                yield ok(request, new Ticket(key, job.kind(), job.name(), expires, signature));
+                yield ok(request, ticket(key, job.kind(), job.name(), false));
             }
             case "receipt" -> {
                 requireCloud();
-                validateReceipt(key, receipt);
+                validateReceipt(key, receipt, false);
                 gallery.receive(key, receipt.fileId(), receipt.requestId(), receipt.elapsedMs());
                 Job result = find(key);
                 if (!receipt.fileId().equals(result.fileId()) || !receipt.requestId().equals(result.requestId())
@@ -157,16 +179,27 @@ class GalleryController {
     }
 
     private void requireCloud() {
-        if (cloudKey.length() < 32 || !filePrefix.matches("cloud://[a-zA-Z0-9.-]+/todayeat-gallery/")) {
-            throw ApiError.SERVICE_UNAVAILABLE.exception();
-        }
+        if (!cloudConfigured()) throw ApiError.SERVICE_UNAVAILABLE.exception();
     }
 
-    private void validateReceipt(String key, Receipt receipt) {
+    private boolean cloudConfigured() {
+        return cloudKey.length() >= 32 && filePrefix.matches("cloud://[a-zA-Z0-9.-]+/todayeat-gallery/");
+    }
+
+    private Ticket ticket(String key, String kind, String name, boolean automatic) {
+        long expires = Instant.now().plusSeconds(300).getEpochSecond();
+        String context = automatic ? "auto-ticket" : "ticket";
+        return new Ticket(key, kind, name, expires,
+                sign(context + "\n" + key + "\n" + kind + "\n" + name + "\n" + expires));
+    }
+
+    private void validateReceipt(String key, Receipt receipt, boolean automatic) {
+        String suffix = automatic ? "-auto" : "(?:-r1)?";
+        String context = automatic ? "auto-receipt" : "receipt";
         if (receipt == null || receipt.fileId() == null || receipt.requestId() == null
-                || !receipt.fileId().matches(java.util.regex.Pattern.quote(filePrefix + key) + "(?:-r1)?\\.(?:jpg|png)")
+                || !receipt.fileId().matches(java.util.regex.Pattern.quote(filePrefix + key) + suffix + "\\.(?:jpg|png)")
                 || !receipt.requestId().matches("[a-zA-Z0-9_:-]{1,128}") || receipt.elapsedMs() < 0
-                || !equal(sign("receipt\n" + key + "\n" + receipt.fileId() + "\n" + receipt.requestId()
+                || !equal(sign(context + "\n" + key + "\n" + receipt.fileId() + "\n" + receipt.requestId()
                         + "\n" + receipt.elapsedMs()), receipt.signature())) {
             throw ApiError.INVALID_INPUT.exception();
         }
@@ -199,6 +232,10 @@ class GalleryController {
         if (key == null || !key.matches("[0-9a-f]{64}")) throw ApiError.INVALID_INPUT.exception();
     }
 
+    private static boolean supportedName(String name) {
+        return name.matches("[\\p{L}\\p{N}（）()·、 +\\-]{1,64}");
+    }
+
     private static List<String> normalizeAliases(List<String> names) {
         if (names.size() > 60) throw ApiError.INVALID_INPUT.exception();
         var normalized = new java.util.LinkedHashSet<String>();
@@ -219,7 +256,9 @@ class GalleryController {
                 .body(new ApiResponses.Success<>("OK", ApiResponses.requestId(request), data));
     }
 
-    record Lookup(String kind, List<String> names) {}
+    record Lookup(String kind, List<String> names, UUID resultId, List<AutoReceipt> receipts) {
+        Lookup(String kind, List<String> names) { this(kind, names, null, null); }
+    }
     record Hit(String name, String fileId) {}
     record AliasNames(List<String> names) {}
     record ImageNames(String key, String kind, String name, List<String> aliases) {}
@@ -227,4 +266,5 @@ class GalleryController {
     record Batch(List<Item> items) {}
     record Ticket(String key, String kind, String name, long expires, String signature) {}
     record Receipt(String fileId, String requestId, int elapsedMs, String signature) {}
+    record AutoReceipt(String name, Receipt receipt) {}
 }

@@ -3,11 +3,12 @@ const COS = require('cos-nodejs-sdk-v5')
 const https = require('node:https')
 const fs = require('node:fs')
 const path = require('node:path')
-const {run} = require('./job')
+const {run, validTicket, format} = require('./job')
+const {findCommons} = require('./commons')
 
 cloud.init({env: cloud.DYNAMIC_CURRENT_ENV, timeout: 150000})
 
-function download(address, hosts) {
+function download(address, hosts, {limit = 8 * 1024 * 1024, timeout = 15000, headers} = {}) {
   const url = new URL(address)
   const officialCos = /^[a-z0-9-]+\.cos\.[a-z0-9-]+\.myqcloud\.com$/i.test(url.hostname)
   if (url.protocol !== 'https:' || url.username || url.password || url.port
@@ -15,7 +16,7 @@ function download(address, hosts) {
     throw new Error('IMAGE_ORIGIN')
   }
   return new Promise((resolve, reject) => {
-    const request = https.get(url, response => {
+    const request = https.get(url, {headers}, response => {
       if (response.statusCode !== 200) {
         response.resume()
         reject(new Error('IMAGE_HTTP'))
@@ -25,16 +26,16 @@ function download(address, hosts) {
       let size = 0
       response.on('data', chunk => {
         size += chunk.length
-        if (size > 8 * 1024 * 1024) {
+        if (size > limit) {
           request.destroy(new Error('IMAGE_SIZE'))
-          return
+        } else {
+          chunks.push(chunk)
         }
-        chunks.push(chunk)
       })
       response.on('error', reject)
       response.on('end', () => resolve(Buffer.concat(chunks)))
     })
-    const deadline = setTimeout(() => request.destroy(new Error('IMAGE_TIMEOUT')), 15000)
+    const deadline = setTimeout(() => request.destroy(new Error('IMAGE_TIMEOUT')), timeout)
     request.on('error', reject)
     request.on('close', () => clearTimeout(deadline))
   })
@@ -44,9 +45,14 @@ exports.main = async (event, context) => {
   const settings = path.join(__dirname, 'runtime.private.json')
   const env = fs.existsSync(settings) ? {...JSON.parse(fs.readFileSync(settings, 'utf8')), ...process.env} : process.env
   const {APPID, OPENID, ENV} = cloud.getWXContext()
+  const automatic = event?.mode === 'auto'
+  const secret = env.TODAYEAT_GALLERY_CLOUD_KEY || ''
   if (APPID !== 'wx3d07daa33a436854' || ENV !== env.TODAYEAT_GALLERY_ENV
-      || !OPENID || (env.TODAYEAT_GALLERY_OPERATOR_OPENID && OPENID !== env.TODAYEAT_GALLERY_OPERATOR_OPENID)) {
+      || !OPENID || (!automatic && env.TODAYEAT_GALLERY_OPERATOR_OPENID && OPENID !== env.TODAYEAT_GALLERY_OPERATOR_OPENID)) {
     return {ok: false, code: 'FORBIDDEN'}
+  }
+  if (secret.length < 32 || !validTicket(event?.ticket, secret, Date.now(), automatic)) {
+    return {ok: false, code: 'INVALID_TICKET'}
   }
   const Bucket = env.TODAYEAT_GALLERY_BUCKET || ''
   const Region = env.TODAYEAT_GALLERY_REGION || env.TENCENTCLOUD_REGION || context?.tencentcloud_region || ''
@@ -68,13 +74,15 @@ exports.main = async (event, context) => {
     if (!versioning?.VersioningConfiguration || versioning.VersioningConfiguration.Status) {
       return {ok: false, code: 'BUCKET_VERSIONING_UNSAFE'}
     }
-    const userCloud = cloud.createNewInstance({env: cloud.DYNAMIC_CURRENT_ENV, user: {event, context}, timeout: 150000})
+    const userCloud = cloud.createNewInstance({env: cloud.DYNAMIC_CURRENT_ENV, user: {event, context},
+      timeout: automatic ? 120000 : 150000})
     const referencePath = path.join(__dirname, 'ingredient-style.jpg')
     if (event?.ticket?.kind === 'INGREDIENT' && !fs.existsSync(referencePath)) {
       return {ok: false, code: 'REFERENCE_UNCONFIGURED'}
     }
     const result = await run(event?.ticket, {
-      secret: env.TODAYEAT_GALLERY_CLOUD_KEY || '',
+      secret, automatic,
+      autoModelEnabled: env.TODAYEAT_GALLERY_AUTO_IMAGE_ENABLED !== 'false',
       prefix: 'cloud://' + ENV + '.' + Bucket + '/',
       freeUntil: Date.parse(env.TODAYEAT_GALLERY_FREE_UNTIL || ''),
       freeEvidence: env.TODAYEAT_GALLERY_FREE_EVIDENCE,
@@ -112,6 +120,16 @@ exports.main = async (event, context) => {
       generate: input => {
         stage = 'MODEL'
         return userCloud.ai().createImageModel('cloudbase').generateImage(input)
+      },
+      findWeb: name => {
+        stage = 'COMMONS'
+        const headers = {'User-Agent': env.TODAYEAT_GALLERY_COMMONS_USER_AGENT || 'TodayEatGallery/1.0 (WeChat todayeat)'}
+        return findCommons(name, {
+          query: async url => JSON.parse((await download(url, ['commons.wikimedia.org'],
+            {limit: 1024 * 1024, timeout: 4500, headers})).toString('utf8')),
+          download: (url, hosts) => download(url, hosts, {timeout: 3500, headers}),
+          format
+        })
       },
       download: url => {
         stage = 'DOWNLOAD'

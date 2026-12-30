@@ -2,21 +2,22 @@ import { FlowError, newId, request, Uploaded } from '../services/flow-api'
 import { cloudbaseBusinessEnabled } from '../services/environment'
 import { ModelTask, runModelTask } from '../services/cloudbase-business'
 
-type Action = 'recognize' | 'generate' | 'replace'
+type Action = 'recognize' | 'generate' | 'replace' | 'refreshMenu'
 type PageState = 'confirm' | 'recipe'
 type Ingredient = {key: string; name: string; role: string; amount: string; bring: boolean}
-export type Recipe = {name: string; ingredients: Ingredient[]; steps: {text: string; ingredientKeys: string[]}[]}
+export type Recipe = {dishId?: string; name: string; ingredients: Ingredient[]; steps: {text: string; ingredientKeys: string[]}[]}
+type Menu = {recipe: Recipe; dishes?: Recipe[]; diners?: number}
 type Recognition = {operationId: string; version: number; items: string[]; budgetRemainingMs?: number}
 type Candidate = {operationId: string; resultId: string; baseVersion: number; finalItems: string[];
-  expiresAt: string; budgetRemainingMs: number; recipe: Recipe}
+  expiresAt: string; budgetRemainingMs: number} & Menu
 type TaskReply = {operationId: string; state: 'TASK'; budgetRemainingMs: number; task: ModelTask}
 type Delivered = {operationId: string; resultId: string; version: number; finalItems: string[];
-  expiresAt: string; deliveryState?: 'DELIVERED'; recipe: Recipe}
+  expiresAt: string; deliveryState?: 'DELIVERED'} & Menu
 type Lookup = Partial<Recognition & Delivered> & {lookupState: string; code?: string}
 type Receipt = {state: string; version: number; resultId: string}
 type Pending = {key: string; action: Action; input: Record<string, unknown>; operationId?: string;
-  decision?: {resultId: string; baseVersion: number}; elapsed: number}
-type Retry = {operationId: string; items: string[]; recognitionId: string}
+  decision?: {resultId: string; baseVersion: number}}
+type Retry = {operationId: string; items: string[]; recognitionId: string; diners: number}
 
 const messages: Record<string, string> = {
   INVALID_INPUT: '请检查食材名称和数量。',
@@ -33,7 +34,9 @@ const messages: Record<string, string> = {
   OP_RUNNING: '操作仍在处理，请稍后核对。'
 }
 const timeoutCodes = new Set(['TIMEOUT', 'RECOGNITION_TIMEOUT', 'GENERATION_TIMEOUT', 'OP_RUNNING'])
-const paths = {recognize: 'recognitions', generate: 'recipes', replace: 'replacements'}
+const RECOGNITION_WAIT_MS = 30_000
+const RECIPE_WAIT_MS = 55_000
+const paths = {recognize: 'recognitions', generate: 'recipes', replace: 'replacements', refreshMenu: 'replacements'}
 
 function monotonic() {
   const engine = typeof wx.getPerformance === 'function'
@@ -45,13 +48,13 @@ export class Cooking {
   page: PageState = 'confirm'
   items: string[] = []
   result?: Delivered
+  diners = 2
+  selectedIndex = 0
   busy = ''
   message = ''
-  saved = false
+  private readonly savedDishes = new Set<number>()
   private version: number
   private recognition?: {id: string; until: number}
-  private recognitionElapsed = 0
-  private firstStarted = false
   private pending?: Pending
   private retry?: Retry
   private eventQueue: {kind: 'LIST_SHOWN' | 'RECIPE_SHOWN'; operationId: string; resultId?: string}[] = []
@@ -69,6 +72,9 @@ export class Cooking {
   get editable() { return !!this.recognition && this.now() < this.recognition.until }
   get checking() { return !!this.pending }
   get limited() { return this.now() < this.blockedUntil }
+  get dishes() { return this.result?.dishes ?? (this.result ? [this.result.recipe] : []) }
+  get selectedDish() { return this.dishes[this.selectedIndex] }
+  get saved() { return this.savedDishes.has(this.selectedIndex) }
 
   subscribe(listener?: () => void) { this.listener = listener }
 
@@ -125,8 +131,23 @@ export class Cooking {
   recognize() { return this.invoke('recognize') }
   generate() { return this.invoke('generate') }
   replace() { return this.invoke('replace') }
+  refreshMenu() { return this.invoke('refreshMenu') }
+
+  selectDiners(diners: number) {
+    if (!this.editable || this.page !== 'confirm' || this.busy || this.pending ||
+        !Number.isInteger(diners) || diners < 1 || diners > 6) return
+    this.diners = diners
+    this.publish()
+  }
+
+  selectDish(index: number) {
+    if (this.busy || this.pending || this.page !== 'recipe' || !Number.isInteger(index) || !this.dishes[index]) return
+    this.selectedIndex = index
+    this.publish()
+  }
 
   private invoke(action: Action) {
+    if (this.busy) return Promise.resolve()
     if (this.pending) return this.check()
     if (this.limited) return Promise.resolve()
     if (action === 'generate' && (!this.editable || this.items.length === 0)) {
@@ -134,24 +155,28 @@ export class Cooking {
       this.publish()
       return Promise.resolve()
     }
-    if (action === 'replace' && (!this.result || this.now() >= Date.parse(this.result.expiresAt))) {
+    if ((action === 'replace' || action === 'refreshMenu') &&
+        (!this.result || this.now() >= Date.parse(this.result.expiresAt))) {
       this.recover()
       this.publish()
       return Promise.resolve()
     }
     return this.run(action === 'recognize' ? '正在识别（计次）' : '正在生成（计次）', async () => {
-      const started = this.timer()
-      const first = action === 'generate' && !this.firstStarted
-      const deadline = started + (first ? Math.max(0, 30000 - this.recognitionElapsed) : 30000)
-      const input: Record<string, unknown> = action === 'recognize' ? {} : action === 'replace'
-        ? {resultId: this.result!.resultId, version: this.version}
-        : {recognitionId: this.recognition!.id, items: [...this.items], version: this.version}
+      const deadline = this.timer() + (action === 'recognize' ? RECOGNITION_WAIT_MS : RECIPE_WAIT_MS)
+      const input: Record<string, unknown> = action === 'recognize' ? {} : action === 'generate'
+        ? {recognitionId: this.recognition!.id, items: [...this.items], version: this.version, diners: this.diners}
+        : {resultId: this.result!.resultId, version: this.version}
+      if (action === 'replace' && this.selectedDish?.dishId) input.dishId = this.selectedDish.dishId
+      if (action === 'refreshMenu') {
+        input.scope = 'MENU'
+        if (this.result?.diners === undefined) input.diners = this.diners
+      }
       if (action === 'generate' && this.retry && this.retry.recognitionId === this.recognition?.id &&
+          this.retry.diners === this.diners &&
           JSON.stringify(this.retry.items) === JSON.stringify(this.items)) {
         input.retryOf = this.retry.operationId
       }
-      const pending: Pending = {key: await newId(), action, input, elapsed: 0}
-      if (action === 'generate') this.firstStarted = true
+      const pending: Pending = {key: await newId(), action, input}
       try {
         const dispatch = () => this.post<Recognition | Candidate | TaskReply>(pending, deadline)
         let response = await this.resendWithinBudget(dispatch, deadline)
@@ -167,21 +192,20 @@ export class Cooking {
           if (this.timer() >= cutoff) throw new FlowError('TIMEOUT')
         }
         if (action === 'recognize' && 'items' in response) {
-          this.applyRecognition(response, this.timer() - started)
+          this.applyRecognition(response)
         } else if ('baseVersion' in response) {
           const decision = {resultId: response.resultId, baseVersion: response.baseVersion}
           pending.decision = decision
           const confirm = () => this.decide(pending, 'ACCEPT', cutoff)
           const receipt = await this.resendWithinBudget(confirm, cutoff)
           if (this.timer() >= cutoff || receipt.state !== 'DELIVERED') throw new FlowError('TIMEOUT')
-          this.applyRecipe({...response, version: receipt.version})
+          this.applyRecipe({...response, version: receipt.version}, action)
         } else {
           throw new FlowError('TIMEOUT')
         }
       } catch (failure) {
         const error = failure instanceof FlowError ? failure : new FlowError('NETWORK')
         pending.operationId ??= error.operationId
-        pending.elapsed = this.timer() - started
         if (timeoutCodes.has(error.code) || error.code === 'NETWORK' || pending.decision) {
           this.pending = pending
           this.message = action === 'recognize' ? '识别未能及时完成，请先核对。' : '生成未能及时完成，请先核对。'
@@ -234,7 +258,7 @@ export class Cooking {
       if (found.lookupState === 'DELIVERED') {
         if (pending.action === 'recognize') {
           if (found.items && found.operationId && found.version !== undefined) {
-            this.applyRecognition(found as Recognition, pending.elapsed)
+            this.applyRecognition(found as Recognition)
           } else {
             this.recognition = undefined
             this.recover()
@@ -243,7 +267,7 @@ export class Cooking {
           try {
             const receipt = await this.decide(pending, 'ACCEPT')
             if (receipt.state !== 'DELIVERED') throw new FlowError('FLOW_CONFLICT')
-            this.applyRecipe(await this.post<Delivered>(pending, this.timer() + 15000))
+            this.applyRecipe(await this.post<Delivered>(pending, this.timer() + 15000), pending.action)
           } catch (error) {
             if (error instanceof FlowError && error.code === 'FLOW_CONFLICT' && error.data) {
               this.applyRecipe(error.data as Delivered)
@@ -253,8 +277,8 @@ export class Cooking {
               throw error
             }
           }
-        } else if (found.recipe && found.resultId) {
-          this.applyRecipe(found as Delivered)
+        } else if ((found.recipe || found.dishes?.length) && found.resultId) {
+          this.applyRecipe(found as Delivered, pending.action)
         } else {
           this.recover()
         }
@@ -264,7 +288,6 @@ export class Cooking {
       if (['NOT_ACCEPTED', 'TIMEOUT', 'FAILED', 'CANCELLED'].includes(found.lookupState)) {
         pending.operationId ??= found.operationId
         if (pending.action === 'generate' && ['TIMEOUT', 'FAILED'].includes(found.lookupState)) this.rememberRetry(pending)
-        if (pending.action === 'generate' && found.lookupState === 'NOT_ACCEPTED' && !this.result) this.firstStarted = false
         this.pending = undefined
         this.message = messages[found.code || ''] || '暂未取得结果，可再次操作。'
         return
@@ -276,27 +299,32 @@ export class Cooking {
   private rememberRetry(pending: Pending) {
     if (pending.operationId) {
       this.retry = {operationId: pending.operationId, recognitionId: String(pending.input.recognitionId),
-        items: pending.input.items as string[]}
+        items: pending.input.items as string[], diners: Number(pending.input.diners)}
     }
   }
 
-  private applyRecognition(value: Recognition, elapsed: number) {
+  private applyRecognition(value: Recognition) {
     this.recognition = {id: value.operationId, until: this.now() + 1800000}
-    this.recognitionElapsed = elapsed
     this.version = value.version
     this.retry = undefined
-    this.firstStarted = false
     this.items = [...value.items]
     this.page = 'confirm'
   }
 
-  private applyRecipe(value: Delivered) {
-    if (!value.recipe || !value.resultId || value.version === undefined) throw new FlowError('FLOW_CONFLICT')
+  private applyRecipe(value: Delivered, action?: Action) {
+    const dishes = value.dishes?.length ? value.dishes : value.recipe ? [value.recipe] : []
+    if (!dishes.length || !value.resultId || value.version === undefined) throw new FlowError('FLOW_CONFLICT')
+    if (action === 'replace' && dishes[this.selectedIndex]) {
+      this.savedDishes.delete(this.selectedIndex)
+    } else {
+      this.selectedIndex = 0
+      this.savedDishes.clear()
+    }
+    if (value.diners !== undefined) this.diners = value.diners
     this.version = value.version
-    this.result = value
+    this.result = {...value, recipe: dishes[0], dishes}
     this.items = [...value.finalItems]
     this.retry = undefined
-    this.saved = false
     this.page = 'recipe'
   }
 
@@ -339,12 +367,15 @@ export class Cooking {
   }
 
   save() {
+    if (this.busy) return Promise.resolve()
     if (this.pending) return this.check()
-    if (!this.result || this.saved) return Promise.resolve()
+    if (!this.result || !this.selectedDish || this.saved) return Promise.resolve()
     const result = this.result
+    const index = this.selectedIndex
+    const dishId = this.selectedDish.dishId
     return this.run('正在保存', async () => {
-      await this.send('PUT', '/saved-recipes/' + result.resultId, {})
-      this.saved = true
+      await this.send('PUT', '/saved-recipes/' + result.resultId, dishId ? {dishId} : {})
+      this.savedDishes.add(index)
     })
   }
 

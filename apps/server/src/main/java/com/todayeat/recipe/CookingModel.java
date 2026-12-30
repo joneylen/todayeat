@@ -7,12 +7,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
 
 @Service
 class CookingModel {
-    record Outcome(List<String> recognized, RecipeValidator.Recipe recipe, String failure, String scope,
+    record Outcome(List<String> recognized, Object recipe, String failure, String scope,
                    String blockedBy) {
         static Outcome failed(String failure) { return new Outcome(null, null, failure, null, null); }
         static Outcome blocked(String scope, int sequence) {
@@ -23,12 +25,15 @@ class CookingModel {
     private final ModelQuota quota;
     private final ObjectProvider<ModelClient> clients;
     private final RecipeValidator validator;
+    private final CookingRepository db;
     private final Clock clock;
 
-    CookingModel(ModelQuota quota, ObjectProvider<ModelClient> clients, RecipeValidator validator, Clock clock) {
+    CookingModel(ModelQuota quota, ObjectProvider<ModelClient> clients, RecipeValidator validator,
+                 CookingRepository db, Clock clock) {
         this.quota = quota;
         this.clients = clients;
         this.validator = validator;
+        this.db = db;
         this.clock = clock;
     }
 
@@ -48,7 +53,7 @@ class CookingModel {
                 if (permit.blockedScope() != null) return Outcome.blocked(permit.blockedScope(), sequence);
                 var authority = permit;
                 var input = new ModelClient.Input(op.id(), permit.attempt(), sequence, op.kind(), op.version(), image, items,
-                        op.deadline(), feedback, "todayeat-v1");
+                        op.deadline(), feedback, "todayeat-v1", MenuRules.isMenuPayload(op.payload()) ? op.payload() : null);
                 try {
                     reply = Objects.requireNonNull(client.call(input, () -> quota.verifyHandoff(authority)));
                     break;
@@ -74,13 +79,26 @@ class CookingModel {
             if (!clock.instant().isBefore(op.deadline())) failure = "TIMEOUT";
             if (failure == null && evidence.dispatch() != ModelClient.Dispatch.SENT) failure = "NETWORK";
             List<String> recognized = null;
-            RecipeValidator.Recipe recipe = null;
+            Object recipe = null;
             String validation = null;
             if (failure == null) {
                 try {
                     if (op.recognitionCall()) {
                         if (reply.output() == null) throw new RecipeValidator.Invalid("SCHEMA");
                         recognized = RecipeValidator.items(reply.output().path("items"), true);
+                    } else if (MenuRules.isMenuPayload(op.payload())) {
+                        JsonNode context = op.payload();
+                        if ("REPLACE".equals(context.path("mode").stringValue())) {
+                            RecipeValidator.Recipe dish = validator.replacement(reply.output(), items,
+                                    context.path("replaceDishId").asText("d1"));
+                            var source = db.result(UUID.fromString(context.path("sourceResultId").asText()));
+                            if (source == null) throw new RecipeValidator.Invalid("SCHEMA");
+                            recipe = MenuMerger.merge(source.recipe(), dish, context);
+                        } else {
+                            recipe = MenuMerger.checkRefresh(validator.menu(reply.output(), items, context.path("diners").asInt(2),
+                                    context.path("minDishes").asInt(3), context.path("maxDishes").asInt(4)),
+                                    context.path("previousDishNames"));
+                        }
                     } else {
                         recipe = validator.recipe(reply.output(), items);
                     }

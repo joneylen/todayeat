@@ -65,7 +65,7 @@ class ModelTaskService {
 
     Map<String, Object> issue(CookingRepository.Operation op, byte[] image, List<String> items) {
         ModelTaskRepository.Task existing = tasks.byOperation(op.id());
-        if (existing != null) return ticket(existing, items, remaining(op));
+        if (existing != null) return ticket(existing, op.payload(), items, remaining(op));
         String model = modelFor(op.kind());
         byte[] digest = digest(op, image, items);
         var permit = quota.reserve(op.user(), op.flow(), op.id(), 1, model, op.deadline());
@@ -88,9 +88,9 @@ class ModelTaskService {
         } catch (org.springframework.dao.DuplicateKeyException duplicate) {
             ModelTaskRepository.Task raced = tasks.byOperation(op.id());
             if (raced == null) throw duplicate;
-            return ticket(raced, items, remaining(op));
+            return ticket(raced, op.payload(), items, remaining(op));
         }
-        return ticket(task, items, remaining(op));
+        return ticket(task, op.payload(), items, remaining(op));
     }
 
     Map<String, Object> replay(CookingRepository.Operation op) {
@@ -98,8 +98,8 @@ class ModelTaskService {
         if (task == null || !"ISSUED".equals(task.state()) || !now().isBefore(task.expires())) {
             throw new ApiException(ApiError.OP_RUNNING, op.id(), null);
         }
-        List<String> items = op.payload() == null ? null : RecipeValidator.items(op.payload(), false);
-        return ticket(task, items, remaining(op));
+        List<String> items = op.payload() == null ? null : MenuRules.payloadItems(op.payload(), false);
+        return ticket(task, op.payload(), items, remaining(op));
     }
 
     CookingModel.Outcome accept(CookingRepository.Operation op, JsonNode body) {
@@ -148,7 +148,7 @@ class ModelTaskService {
             throw timeout(op);
         }
         byte[] current = digest(op, op.recognitionCall() ? uploads.read(op.user(), op.flow()) : null,
-                op.payload() == null ? null : RecipeValidator.items(op.payload(), false));
+                op.payload() == null ? null : MenuRules.payloadItems(op.payload(), false));
         if (!java.util.Arrays.equals(current, task.digest())) {
             throw ApiError.INVALID_INPUT.exception();
         }
@@ -162,12 +162,28 @@ class ModelTaskService {
             return CookingModel.Outcome.failed(category);
         }
         List<String> recognized = null;
-        RecipeValidator.Recipe recipe = null;
+        Object recipe = null;
         String validation = "PASS";
         String fail = null;
         try {
             if (op.recognitionCall()) recognized = RecipeValidator.items(output.path("items"), true);
-            else recipe = validator.recipe(output, RecipeValidator.items(op.payload(), false));
+            else if (MenuRules.isMenuPayload(op.payload())) {
+                List<String> items = MenuRules.payloadItems(op.payload(), false);
+                JsonNode context = op.payload();
+                if ("REPLACE".equals(context.path("mode").stringValue())) {
+                    RecipeValidator.Recipe dish = validator.replacement(output, items,
+                            context.path("replaceDishId").asText("d1"));
+                    var source = cooking.result(UUID.fromString(context.path("sourceResultId").asText()));
+                    if (source == null) throw new RecipeValidator.Invalid("SCHEMA");
+                    recipe = MenuMerger.merge(source.recipe(), dish, context);
+                } else {
+                    recipe = MenuMerger.checkRefresh(validator.menu(output, items, context.path("diners").asInt(2),
+                            context.path("minDishes").asInt(3), context.path("maxDishes").asInt(4)),
+                            context.path("previousDishNames"));
+                }
+            } else {
+                recipe = validator.recipe(output, RecipeValidator.items(op.payload(), false));
+            }
         } catch (RecipeValidator.Invalid invalid) {
             fail = "VALIDATION";
             validation = invalid.category;
@@ -195,7 +211,7 @@ class ModelTaskService {
         tasks.close(task.id(), "TIMEOUT", now());
     }
 
-    private Map<String, Object> ticket(ModelTaskRepository.Task task, List<String> items, long remaining) {
+    private Map<String, Object> ticket(ModelTaskRepository.Task task, JsonNode payload, List<String> items, long remaining) {
         String digest = HexFormat.of().formatHex(task.digest());
         long expiresAt = task.expires().toEpochMilli();
         String signature = ModelTaskSigner.ticket(secret, task.id().toString(), task.operation().toString(),
@@ -211,6 +227,7 @@ class ModelTaskService {
         ticket.put("appId", appId);
         ticket.put("signature", signature);
         if (items != null) ticket.put("items", items);
+        if (MenuRules.isMenuPayload(payload)) ticket.put("context", payload);
         var data = new LinkedHashMap<String, Object>();
         data.put("operationId", task.operation().toString());
         data.put("state", "TASK");
@@ -246,6 +263,10 @@ class ModelTaskService {
             return hash;
         }
         if (items == null || items.isEmpty()) throw ApiError.INVALID_INPUT.exception();
+        if (MenuRules.isMenuPayload(op.payload())) {
+            return HexFormat.of().parseHex(ModelTaskSigner.sha256Hex(
+                    ModelTaskSigner.canonical(json, op.payload()).getBytes(StandardCharsets.UTF_8)));
+        }
         return HexFormat.of().parseHex(ModelTaskSigner.sha256Hex(String.join("\u001f", items).getBytes(StandardCharsets.UTF_8)));
     }
 

@@ -34,6 +34,8 @@ MySQL 8 / InnoDB，库 todayeat，utf8mb4。规范名、别名、外部标识使
 | TBL-014 ledger_correction | 按证据更正尝试归属与状态 | REQ-006 |
 | TBL-015 schema_version | 受控 SQL 的执行记录 | 技术支撑，02 §2、05 迁移门禁 |
 
+CHG-033 沿用 TBL-008 和 TBL-009 的 JSON 字段及结构。待交付结果正文可存整桌 `dishes` 与人数、道数区间，历史正文仍可读。每条保存快照继续存单菜正文和该次确认清单。TBL-009 的 `result_id` 在第一道使用结果凭据 R，其他道使用 R 与稳定 `dishId` 派生的快照 UUID。API-007 的路径、版本校验和响应继续使用 R。
+
 ## 4. 字段、状态与清理
 
 以下保留期限与清理约束已确认。到期先拒绝业务读取，再按索引分批清理。技术引用按账户与标识联合校验，在事务内维护。不同期限的表独立清理，禁止级联删除已保存快照或未对账账本。
@@ -90,3 +92,5 @@ MySQL 8 / InnoDB，库 todayeat，utf8mb4。规范名、别名、外部标识使
 `gallery_image` 用 SHA-256（类别和 NFC 规范化名称）作为主键，保留 `kind`、`name`，状态 `QUEUED`、`DISPATCHED`、`REVIEW`、`PUBLISHED`、`REJECTED`，并存持久化 `file_id`、模型请求标识、耗时和更新时刻。`gallery_batch` 按 UUID 固定批次输入摘要。`gallery_batch_item` 用批次 UUID 和图片键作为联合主键，同图可由多批复用。表定义见 `006-gallery.sql`。
 
 `gallery_image_name`（007，`007-gallery-alias.sql`）保存一张图库记录除主名外的别名：`image_key`、`kind`、`name`（NFC 规范化、最长 64 字符）、`created_at`；主键 `(image_key, name)` 保证同图重挂同名幂等，唯一键 `(kind, name)` 保证同一类别下一个名称只指向一张图。应用层在设置别名与提交新图主名时同时校验不得与另一张图的主名或别名冲突；`gallery_image.name` 保留为主名。查图按 `kind` 隔离并只返回 `PUBLISHED`。首版同义词清单在 `apps/server/src/main/resources/db/seed/gallery-aliases.json`，由服务端 `seed-gallery` 命令（`GalleryAliasSeed`）幂等写入现有库；清单覆盖现有 60 张图，共 125 条别名，无常见别名的白萝卜、冬瓜、牛肉保留空列表。
+
+CHG-036 自动补图凭据使用不同签名用途，入库仅插入缺失的 `RECIPE` 并置 `PUBLISHED`。网上照片的 `provider_request_id` 保存 `commons:<页面ID>` 以追溯来源。云存储按图片键保留自动补图占用及结果，客户端回执丢失后可在下次打开时找回同一张图。现有批次的手工状态转换继续适用。

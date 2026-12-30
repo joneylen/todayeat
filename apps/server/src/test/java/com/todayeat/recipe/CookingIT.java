@@ -253,7 +253,9 @@ class CookingIT {
         var input = Map.of("recognitionId", id(recognition, "operationId"), "version", 0,
                 "items", new String[]{"鸡蛋"});
         var candidate = post(flow, "recipes", key, input).expect(200, "OK");
-        when(clock.instant()).thenReturn(NOW.plusMillis(28500));
+        var deadline = jdbc.queryForObject("SELECT deadline FROM model_operation WHERE request_key=UUID_TO_BIN(?)",
+                java.time.LocalDateTime.class, key.toString());
+        when(clock.instant()).thenReturn(deadline.toInstant(java.time.ZoneOffset.UTC));
         accept(flow, candidate, 0).expect(504, "GENERATION_TIMEOUT");
         assertThat(lookup(flow, key).path("lookupState").stringValue()).isEqualTo("TIMEOUT");
         assertThat(count("flow WHERE version=0 AND active_op_id IS NULL AND current_result_id IS NULL")).isEqualTo(1);
@@ -265,18 +267,17 @@ class CookingIT {
     }
 
     @Test
-    void zeroGenerationBudgetWritesTimeoutWithoutReservingAndAllowsExplicitRetry() throws Exception {
+    void recognitionDurationDoesNotReduceGenerationBudget() throws Exception {
         String flow = upload();
         var recognition = post(flow, "recognitions", UUID.randomUUID(), Map.of()).expect(200, "OK");
         jdbc.update("UPDATE flow SET recognition_ms=28500 WHERE id=UUID_TO_BIN(?)", flow);
         UUID key = UUID.randomUUID();
         var input = Map.of("recognitionId", id(recognition, "operationId"), "version", 0,
                 "items", new String[]{"鸡蛋"});
-        var timeout = post(flow, "recipes", key, input).expectError(504, "GENERATION_TIMEOUT");
-        assertThat(count("model_attempt")).isEqualTo(1);
-        assertThat(lookup(flow, key).path("lookupState").stringValue()).isEqualTo("TIMEOUT");
-        post(flow, "recipes", UUID.randomUUID(), Map.of("recognitionId", id(recognition, "operationId"),
-                "version", 0, "items", new String[]{"鸡蛋"}, "retryOf", id(timeout, "operationId"))).expect(200, "OK");
+        var candidate = post(flow, "recipes", key, input).expect(200, "OK");
+        assertThat(candidate.path("budgetRemainingMs").asLong()).isEqualTo(53500);
+        when(clock.instant()).thenReturn(NOW.plusSeconds(35));
+        accept(flow, candidate, 0).expect(200, "OK");
         assertThat(count("model_attempt")).isEqualTo(2);
     }
 

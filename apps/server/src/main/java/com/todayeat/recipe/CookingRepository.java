@@ -67,14 +67,14 @@ class CookingRepository {
     }
 
     void insert(UUID id, Flow flow, String kind, UUID key, byte[] hash, byte[] itemsHash, UUID recognition,
-                UUID retry, Instant received, Instant deadline, List<String> items) {
+                UUID retry, Instant received, Instant deadline, JsonNode payload) {
         jdbc.update("""
                 INSERT INTO model_operation(id,user_id,flow_id,kind,request_key,input_hash,items_hash,
                     recognition_id,retry_of,base_version,state,received_at,deadline,payload)
                 VALUES(?,?,?,?,?,?,?,?,?,?,'RUNNING',?,?,?)
                 """, uuid(id), uuid(flow.user()), uuid(flow.id()), kind, uuid(key), hash, itemsHash,
                 binary(recognition), binary(retry), flow.version(), utc(received), utc(deadline),
-                items == null ? null : json.writeValueAsString(items));
+                payload == null ? null : json.writeValueAsString(payload));
         jdbc.update("UPDATE flow SET active_op_id=?, updated_at=? WHERE id=?", uuid(id), utc(received), uuid(flow.id()));
     }
 
@@ -88,7 +88,7 @@ class CookingRepository {
                 """, uuid(op.id()), elapsed, utc(now), uuid(op.flow()), uuid(op.id()));
     }
 
-    UUID candidate(Operation op, List<String> items, RecipeValidator.Recipe recipe, Instant now, Instant expires) {
+    UUID candidate(Operation op, List<String> items, Object recipe, Instant now, Instant expires) {
         UUID result = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO recipe_result(id,user_id,flow_id,operation_id,base_version,state,final_items,recipe,expires_at)
@@ -140,9 +140,9 @@ class CookingRepository {
                 """, Boolean.class, uuid(user), uuid(result)));
     }
 
-    void save(UUID user, Result result) {
+    void save(UUID user, UUID snapshot, JsonNode items, JsonNode recipe) {
         jdbc.update("INSERT INTO saved_recipe(user_id,result_id,final_items,recipe) VALUES(?,?,?,?)",
-                uuid(user), uuid(result.id()), json.writeValueAsString(result.items()), json.writeValueAsString(result.recipe()));
+                uuid(user), uuid(snapshot), json.writeValueAsString(items), json.writeValueAsString(recipe));
     }
 
     void event(UUID flow, String kind, String reason) {

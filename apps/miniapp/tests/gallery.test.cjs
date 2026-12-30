@@ -46,3 +46,50 @@ test('missing ingredient and failed image request leave placeholders; hide disca
   await tick()
   assert.deepEqual(shown, [{}, {}])
 })
+
+test('recipe gallery displays the fallback immediately, publishes a background receipt and reuses the hit', async t => {
+  const build = '../' + (process.env.TODAYEAT_MINIAPP_OUTPUT || 'target/test')
+  const api = require(build + '/services/flow-api')
+  const cloud = require(build + '/services/cloudbase-business')
+  const original = [api.request, cloud.acquireGalleryPhoto, cloud.galleryFileUrls]
+  t.after(() => { [api.request, cloud.acquireGalleryPhoto, cloud.galleryFileUrls] = original })
+  const name = '凉拌黄瓜'
+  const fileId = 'cloud://fixture.bucket/photo.jpg'
+  const photo = 'https://fixture.invalid/cucumber'
+  const receipt = {fileId, requestId: 'commons:123', elapsedMs: 7, signature: 'fixture'}
+  const task = {key: 'fixture', kind: 'RECIPE', name}
+  let finish
+  let saved = false
+  let starts = 0
+  cloud.acquireGalleryPhoto = requested => {
+    assert.equal(requested, task)
+    starts++
+    return new Promise(resolve => { finish = resolve })
+  }
+  cloud.galleryFileUrls = async () => new Map([[fileId, photo]])
+  api.request = async (token, method, url, payload) => {
+    assert.equal(url, '/gallery/lookup')
+    if (payload.receipts) {
+      assert.deepEqual(payload.receipts, [{name, receipt}])
+      saved = true
+    } else {
+      assert.equal(payload.resultId, 'delivered-result')
+    }
+    return saved ? {items: [{name, fileId}]} : {items: [], tasks: [task]}
+  }
+  const first = new GalleryBinding()
+  const shown = []
+  const render = binding => binding.sync('RECIPE', [name], async () => 'session', images => shown.push(images), 'delivered-result')
+  render(first)
+  assert.deepEqual(shown, [{}])
+  await tick()
+  assert.equal(starts, 1)
+  assert.deepEqual(shown, [{}])
+  finish(receipt)
+  await tick()
+  assert.deepEqual(shown.at(-1), {[name]: photo})
+  render(new GalleryBinding())
+  await tick()
+  assert.equal(starts, 1)
+  assert.deepEqual(shown.at(-1), {[name]: photo})
+})

@@ -67,7 +67,7 @@ function copyNativeAssets(directory) {
     const asset = path.join(directory, entry.name)
     if (entry.isDirectory()) {
       copyNativeAssets(asset)
-    } else if (/\.(json|wxml|wxss)$/.test(entry.name)) {
+    } else if (/\.(json|wxml|wxss|jpg)$/.test(entry.name)) {
       const destination = path.join(output, path.relative(source, asset))
       fs.mkdirSync(path.dirname(destination), { recursive: true })
       fs.copyFileSync(asset, destination)

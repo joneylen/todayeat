@@ -5,6 +5,7 @@ import { GalleryBinding } from '../../services/gallery'
 Page({
   data: {
     navTop: 20, navHeight: 44,
+    dinerOptions: [1, 2, 3, 4, 5, 6], diners: 2, minDishes: 3, maxDishes: 4,
     thumbnails: {} as Record<string, string>,
     visible: false, items: [] as string[], input: '', busy: '', message: '',
     editable: false, checking: false, limited: false
@@ -49,7 +50,9 @@ Page({
       return
     }
     this.gallery?.sync('INGREDIENT', flow.items, token, thumbnails => this.setData({thumbnails}))
-    this.setData({items: flow.items, busy: flow.busy, message: flow.message,
+    const minDishes = Math.min(flow.diners + 1, 6)
+    this.setData({items: flow.items, diners: flow.diners, minDishes, maxDishes: minDishes + 1,
+      busy: flow.busy, message: flow.message,
       editable: flow.editable, checking: flow.checking, limited: flow.limited},
     () => { if (this.data.visible && !this.data.busy) flow.shown() })
   },
@@ -74,6 +77,10 @@ Page({
 
   remove(event: WechatMiniprogram.TouchEvent) {
     currentCooking()?.remove(Number(event.currentTarget.dataset.index))
+  },
+
+  selectDiners(event: WechatMiniprogram.TouchEvent) {
+    currentCooking()?.selectDiners(Number(event.currentTarget.dataset.diners))
   },
 
   recognize() { void currentCooking()?.recognize() },

@@ -14,14 +14,15 @@ function signature(secret, value) {
   return createHmac('sha256', secret).update(value).digest('hex')
 }
 
-function validTicket(ticket, secret, now) {
+function validTicket(ticket, secret, now, automatic = false) {
   if (!ticket || !KEY.test(ticket.key) || !KEY.test(ticket.signature)
       || !['INGREDIENT', 'RECIPE'].includes(ticket.kind) || typeof ticket.name !== 'string'
       || !NAME.test(ticket.name) || !Number.isSafeInteger(ticket.expires)
       || ticket.expires <= Math.floor(now / 1000) || ticket.expires > Math.floor(now / 1000) + 300) return false
+  if (automatic && ticket.kind !== 'RECIPE') return false
   const identity = [ticket.kind, ticket.name].join('\n')
   if (createHash('sha256').update(identity).digest('hex') !== ticket.key) return false
-  const expected = signature(secret, ['ticket', ticket.key, identity, ticket.expires].join('\n'))
+  const expected = signature(secret, [automatic ? 'auto-ticket' : 'ticket', ticket.key, identity, ticket.expires].join('\n'))
   return timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(ticket.signature, 'hex'))
 }
 
@@ -33,10 +34,11 @@ function format(bytes) {
 }
 
 async function run(ticket, config, deps) {
-  const {secret, prefix} = config
+  const {secret, prefix, automatic} = config
   const now = deps.now()
-  if (secret.length < 32 || !validTicket(ticket, secret, now)) return {ok: false, code: 'INVALID_TICKET'}
-  const attemptKey = (config.retryKeys || []).includes(ticket.key) ? ticket.key + '-r1' : ticket.key
+  if (secret.length < 32 || !validTicket(ticket, secret, now, automatic)) return {ok: false, code: 'INVALID_TICKET'}
+  const retry = (config.retryKeys || []).includes(ticket.key)
+  const attemptKey = ticket.key + (automatic ? '-auto' : retry ? '-r1' : '')
   const path = 'todayeat-gallery/' + attemptKey
   const readyPath = 'todayeat-gallery-state/' + attemptKey + '.json'
   const claimPath = 'todayeat-gallery-state/' + attemptKey + '.claim'
@@ -47,12 +49,13 @@ async function run(ticket, config, deps) {
         || !await deps.exists(saved.path)) return {ok: false, code: 'OUTCOME_UNKNOWN'}
     const fileId = prefix + saved.path
     const {requestId, elapsedMs} = saved
-    const signed = signature(secret, ['receipt', ticket.key, fileId, requestId, elapsedMs].join('\n'))
+    const signed = signature(secret, [automatic ? 'auto-receipt' : 'receipt', ticket.key, fileId, requestId, elapsedMs].join('\n'))
     return {ok: true, receipt: {fileId, requestId, elapsedMs, signature: signed}}
   }
   if (await deps.exists(claimPath)) return done()
   if (config.recoverOnly) return {ok: false, code: 'NOT_STARTED'}
-  if (!config.freeEvidence || !(config.freeUntil > now && config.freeUntil <= now + 24 * 60 * 60 * 1000)) {
+  const verifiedBatch = config.freeEvidence && config.freeUntil > now && config.freeUntil <= now + 24 * 60 * 60 * 1000
+  if (!automatic && !verifiedBatch) {
     return {ok: false, code: 'FREE_QUOTA_UNVERIFIED'}
   }
   if (ticket.kind === 'INGREDIENT' && !config.reference?.startsWith('data:image/jpeg;base64,')) {
@@ -61,6 +64,24 @@ async function run(ticket, config, deps) {
   // The storage conditional write is the durable, cross-invocation claim.
   const claimed = await deps.insert(claimPath, {time: now})
   if (!claimed) return done()
+  const web = automatic ? await deps.findWeb(ticket.name).catch(() => undefined) : undefined
+  if (!web && automatic && config.autoModelEnabled === false) return {ok: false, code: 'IMAGE_MODEL_DISABLED'}
+  const acquired = web || await generatePhoto(ticket, config, deps)
+  if (acquired.code) return {ok: false, ...acquired}
+  const {bytes, requestId} = acquired
+  const extension = format(bytes)
+  if (!extension) return {ok: false, code: 'IMAGE_INVALID'}
+  const cloudPath = path + '.' + extension
+  const elapsedMs = deps.now() - now
+  if (!await deps.insert(readyPath, {path: cloudPath, requestId, elapsedMs})) {
+    return {ok: false, code: 'OUTCOME_UNKNOWN'}
+  }
+  const fileId = await deps.upload(cloudPath, bytes)
+  if (fileId !== prefix + cloudPath) return {ok: false, code: 'STORAGE_MISMATCH'}
+  return done()
+}
+
+async function generatePhoto(ticket, config, deps) {
   const subject = ticket.kind === 'INGREDIENT'
     ? '单品食材商品图。只出现名称所指的一种食材，无摆盘点缀、配菜、装饰叶、包装、调味料和其他物品'
     : '中国家常菜烹饪完成后的写真，一盘成品，忠实呈现这道菜特有的食材形态、刀工与烹调颜色'
@@ -80,20 +101,10 @@ async function run(ticket, config, deps) {
   const requestId = response?.request_id || response?.id
   if (!image?.url || !REQUEST_ID.test(requestId || '')) {
     const detail = String(response?.error?.code || 'MODEL_EMPTY_RESULT')
-    return {ok: false, code: 'OUTCOME_UNKNOWN', stage: 'MODEL',
+    return {code: 'OUTCOME_UNKNOWN', stage: 'MODEL',
       detail: /^[a-zA-Z0-9_.-]{1,100}$/.test(detail) ? detail : 'MODEL_ERROR'}
   }
-  const bytes = await deps.download(image.url)
-  const extension = format(bytes)
-  if (!extension) return {ok: false, code: 'IMAGE_INVALID'}
-  const cloudPath = path + '.' + extension
-  const elapsedMs = deps.now() - now
-  if (!await deps.insert(readyPath, {path: cloudPath, requestId, elapsedMs})) {
-    return {ok: false, code: 'OUTCOME_UNKNOWN'}
-  }
-  const fileId = await deps.upload(cloudPath, bytes)
-  if (fileId !== prefix + cloudPath) return {ok: false, code: 'STORAGE_MISMATCH'}
-  return done()
+  return {bytes: await deps.download(image.url), requestId}
 }
 
-module.exports = {run}
+module.exports = {run, validTicket, format}

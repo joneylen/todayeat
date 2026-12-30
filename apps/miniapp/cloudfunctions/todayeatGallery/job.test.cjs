@@ -2,6 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const {createHash, createHmac} = require('node:crypto')
 const {run} = require('./job')
+const {findCommons} = require('./commons')
 
 function fixture(kind = 'RECIPE', name = '酸辣土豆丝') {
   const now = 1798600000000
@@ -43,6 +44,16 @@ function fixture(kind = 'RECIPE', name = '酸辣土豆丝') {
     }
   }
   return {ticket, config, deps, store, calls: () => calls}
+}
+
+function automaticFixture() {
+  const f = fixture()
+  const ticket = f.ticket
+  ticket.signature = createHmac('sha256', f.config.secret)
+    .update(['auto-ticket', ticket.key, ticket.kind, ticket.name, ticket.expires].join('\n')).digest('hex')
+  f.config.automatic = true
+  f.deps.findWeb = async () => undefined
+  return f
 }
 
 test('requires both an authenticated ticket and current free-quota evidence', async () => {
@@ -91,4 +102,62 @@ test('verified retries use an independent once-only marker and keep the first im
   assert.notEqual(retry.receipt.fileId, initial.receipt.fileId)
   assert.deepEqual(await run(f.ticket, retryConfig, f.deps), retry)
   assert.equal(f.calls(), 2)
+})
+
+test('automatic gallery acquires one online photo for concurrent and recovered requests', async () => {
+  const f = automaticFixture()
+  f.config.autoModelEnabled = false
+  let webCalls = 0
+  f.deps.findWeb = async () => {
+    webCalls++
+    return {requestId: 'commons:123', bytes: await f.deps.download()}
+  }
+  const completion = (await Promise.all([run(f.ticket, f.config, f.deps), run(f.ticket, f.config, f.deps)]))
+    .find(reply => reply.ok)
+  assert.equal(webCalls, 1)
+  assert.equal(f.calls(), 0)
+  assert.match(completion.receipt.fileId, /-auto\.png$/)
+  assert.equal(completion.receipt.requestId, 'commons:123')
+  assert.deepEqual(await run(f.ticket, f.config, f.deps), completion)
+  assert.equal(webCalls, 1)
+  assert.equal((await run(f.ticket, {...f.config, automatic: false}, f.deps)).code, 'INVALID_TICKET')
+})
+
+test('automatic gallery generates only after the web lookup misses and does not replay an interrupted upload', async () => {
+  const f = automaticFixture()
+  let searched = false
+  f.deps.findWeb = async () => { searched = true }
+  const generate = f.deps.generate
+  f.deps.generate = async input => { assert.equal(searched, true); return generate(input) }
+  const failedUpload = {...f.deps, upload: async () => { throw new Error('upload failed') }}
+  await assert.rejects(run(f.ticket, f.config, failedUpload), /upload failed/)
+  assert.equal((await run(f.ticket, f.config, f.deps)).code, 'OUTCOME_UNKNOWN')
+  assert.equal(f.calls(), 1)
+})
+
+test('Commons limits automatic picks to a matching CC0 photo on the official file host', async () => {
+  const pages = [
+    {pageid: 1, title: 'File:番茄炒蛋烩面.jpg', imageinfo: [{mime: 'image/jpeg',
+      url: 'https://upload.wikimedia.org/noodles.jpg', extmetadata: {LicenseUrl: {value: 'https://creativecommons.org/publicdomain/zero/1.0/'}}}]},
+    {pageid: 2, title: 'File:Tomato with egg.jpg', imageinfo: [{mime: 'image/jpeg',
+      url: 'https://upload.wikimedia.org/restricted.jpg', extmetadata: {LicenseUrl: {value: 'https://creativecommons.org/licenses/by-nc/4.0/'}}}]},
+    {pageid: 3, title: 'File:Tomato with egg.jpg', imageinfo: [{mime: 'image/jpeg',
+      size: 2000000, url: 'https://upload.wikimedia.org/egg.jpg', thumburl: 'https://thumb.wikimedia.org/egg.jpg',
+      extmetadata: {LicenseUrl: {value: 'http://creativecommons.org/publicdomain/zero/1.0/deed.en'}}}]}
+  ]
+  const result = await findCommons('番茄炒蛋', {
+    query: async address => {
+      const query = new URL(address)
+      assert.equal(query.hostname, 'commons.wikimedia.org')
+      assert.equal(query.searchParams.get('pageids'), '183835239')
+      return {query: {pages}}
+    },
+    download: async (address, hosts) => {
+      assert.equal(address, 'https://thumb.wikimedia.org/egg.jpg')
+      assert.deepEqual(hosts, ['upload.wikimedia.org', 'thumb.wikimedia.org'])
+      return Buffer.from('ffd8ffffd9', 'hex')
+    },
+    format: bytes => bytes.length ? 'jpg' : undefined
+  })
+  assert.equal(result.requestId, 'commons:3')
 })

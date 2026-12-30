@@ -35,3 +35,9 @@ button[disabled] { opacity: .55; }
 .pot::after { content: ""; position: absolute; left: 9rpx; top: -12rpx; width: 8rpx; height: 5rpx; border: 2rpx solid currentColor; border-radius: 5rpx 5rpx 0 0; }
 .status { margin: 0 0 22rpx; padding: 19rpx 22rpx; border-radius: 17rpx; background: #eaf0e4; font-size: 28rpx; line-height: 1.5; overflow-wrap: anywhere; }
 .reselect, .reselect[disabled] { width: fit-content; margin: 30rpx auto 0; padding: 12rpx 20rpx; background: transparent; color: #3a533b; font-size: 26rpx; }
+.diner-card { margin-top: 24rpx; padding: 24rpx; border-radius: 24rpx; background: #fcfbf6; }
+.diner-heading { display: flex; justify-content: space-between; gap: 12rpx; align-items: baseline; margin-bottom: 18rpx; font-size: 30rpx; font-weight: 700; }
+.diner-range { color: #58664d; font-size: 25rpx; font-weight: 400; }
+.diner-options { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8rpx; }
+.diner, .diner[disabled] { padding: 15rpx 0; border-radius: 16rpx; background: #e7eee4; color: #223d24; font-size: 25rpx; white-space: nowrap; }
+.diner-selected, .diner-selected[disabled] { background: #244421; color: #fffef6; font-weight: 700; }

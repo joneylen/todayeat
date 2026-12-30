@@ -26,6 +26,14 @@
         <input value="{{input}}" placeholder="补充食材" placeholder-class="placeholder" bindinput="input" bindconfirm="add" confirm-type="done" disabled="{{!!busy || checking}}" />
         <button class="add" bindtap="add" disabled="{{!!busy || checking}}">添加</button>
       </view>
+      <view class="diner-card">
+        <view class="diner-heading"><text>用餐人数</text><text class="diner-range">生成 {{minDishes}}–{{maxDishes}} 道菜</text></view>
+        <view class="diner-options">
+          <button wx:for="{{dinerOptions}}" wx:key="*this" class="diner {{item === diners ? 'diner-selected' : ''}}"
+            data-diners="{{item}}" bindtap="selectDiners" disabled="{{!!busy || checking}}"
+            aria-label="{{item}} 人{{item === diners ? '，已选中' : ''}}">{{item}} 人</button>
+        </view>
+      </view>
     </block>
 
     <button wx:if="{{!editable && !checking && !busy}}" class="reselect" bindtap="recognize" disabled="{{limited}}">用原图重新识别</button>

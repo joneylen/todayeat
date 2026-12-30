@@ -9,12 +9,26 @@
     <view wx:if="{{message}}" class="status">{{message}}</view>
 
     <block wx:if="{{recipe}}">
-      <view wx:if="{{dishImage}}" class="dish-placeholder" aria-role="img" aria-label="{{recipe.name}}，AI 生成示意图">
-        <image class="dish-image" mode="aspectFill" src="{{dishImage}}" data-url="{{dishImage}}" binderror="dishImageError" />
+      <scroll-view class="dish-scroll" scroll-x scroll-with-animation scroll-into-view="dish-{{selectedIndex}}">
+        <view class="dish-list">
+          <button wx:for="{{dishes}}" wx:key="name" id="dish-{{index}}"
+            class="dish-choice {{index === selectedIndex ? 'dish-selected' : ''}}" data-index="{{index}}"
+            bindtap="selectDish" disabled="{{!!busy || checking}}" aria-label="{{item.name}}{{index === selectedIndex ? '，已选中' : ''}}">
+            <view class="dish-placeholder dish-thumbnail" aria-hidden="true">
+              <image wx:if="{{images[item.name]}}" class="dish-image" mode="aspectFill" src="{{images[item.name]}}"
+                data-name="{{item.name}}" data-url="{{images[item.name]}}" binderror="dishImageError" />
+              <image wx:else class="dish-image" mode="aspectFill" src="/assets/recipe-default.jpg" />
+            </view>
+            <text class="dish-label">{{item.name}}</text>
+          </button>
+        </view>
+      </scroll-view>
+      <view wx:if="{{images[recipe.name]}}" class="dish-placeholder" aria-role="img" aria-label="{{recipe.name}}，成品配图">
+        <image class="dish-image" mode="aspectFill" src="{{images[recipe.name]}}" data-name="{{recipe.name}}" data-url="{{images[recipe.name]}}" binderror="dishImageError" />
       </view>
-      <view wx:else class="dish-placeholder" aria-role="img" aria-label="暂无成品图，餐盘占位">
-        <view class="napkin"></view>
-        <view class="plate"></view>
+      <view wx:else class="dish-placeholder" aria-role="img" aria-label="厨房食材默认配图">
+        <image class="dish-image" mode="aspectFill" src="/assets/recipe-default.jpg" />
+        <text class="default-caption">默认配图</text>
       </view>
       <view class="title">{{recipe.name}}</view>
 
@@ -37,6 +51,7 @@
     <button wx:if="{{checking}}" class="primary check" bindtap="check" disabled="{{!!busy}}">核对上次结果</button>
     <block wx:else>
       <button class="secondary" bindtap="replace" disabled="{{!!busy || limited}}"><text class="swap" aria-hidden="true">⇄</text>换一道</button>
+      <button class="secondary" bindtap="refreshMenu" disabled="{{!!busy || limited}}">换一批菜</button>
       <button class="primary" bindtap="save" disabled="{{!!busy || saved}}"><view class="bookmark" aria-hidden="true"></view>{{saved ? '已保存' : '保存菜谱'}}</button>
     </block>
   </view>

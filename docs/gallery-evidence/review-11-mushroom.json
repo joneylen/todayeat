@@ -1,0 +1,15 @@
+[
+  {
+    "id": 1,
+    "key": "968032aca1110db8fbd00f2c844fca3adec3035b89e7569e1b4229897cf07d0a",
+    "kind": "INGREDIENT",
+    "name": "香菇",
+    "state": "REVIEW",
+    "fileId": "cloud://todayeat-dev-d8goa4p68ec12693a.746f-todayeat-dev-d8goa4p68ec12693a-1586954990/todayeat-gallery/968032aca1110db8fbd00f2c844fca3adec3035b89e7569e1b4229897cf07d0a-r1.jpg",
+    "requestId": "9c4d47e5-11e4-4a73-996d-d3ae704d3d01",
+    "elapsedMs": 13441,
+    "width": 1024,
+    "height": 1024,
+    "sha256": "520c85fb3e3db1949923693fdec31155c09e0757db7143ed5aa27ece466f61b2"
+  }
+]

@@ -1,0 +1,374 @@
+import { FlowError, newId, request, Uploaded } from '../services/flow-api'
+import { cloudbaseBusinessEnabled } from '../services/environment'
+import { ModelTask, runModelTask } from '../services/cloudbase-business'
+
+type Action = 'recognize' | 'generate' | 'replace'
+type PageState = 'confirm' | 'recipe'
+type Ingredient = {key: string; name: string; role: string; amount: string; bring: boolean}
+export type Recipe = {name: string; ingredients: Ingredient[]; steps: {text: string; ingredientKeys: string[]}[]}
+type Recognition = {operationId: string; version: number; items: string[]; budgetRemainingMs?: number}
+type Candidate = {operationId: string; resultId: string; baseVersion: number; finalItems: string[];
+  expiresAt: string; budgetRemainingMs: number; recipe: Recipe}
+type TaskReply = {operationId: string; state: 'TASK'; budgetRemainingMs: number; task: ModelTask}
+type Delivered = {operationId: string; resultId: string; version: number; finalItems: string[];
+  expiresAt: string; deliveryState?: 'DELIVERED'; recipe: Recipe}
+type Lookup = Partial<Recognition & Delivered> & {lookupState: string; code?: string}
+type Receipt = {state: string; version: number; resultId: string}
+type Pending = {key: string; action: Action; input: Record<string, unknown>; operationId?: string;
+  decision?: {resultId: string; baseVersion: number}; elapsed: number}
+type Retry = {operationId: string; items: string[]; recognitionId: string}
+
+const messages: Record<string, string> = {
+  INVALID_INPUT: '请检查食材名称和数量。',
+  SESSION_EXPIRED: '登录已失效，请重试。',
+  RESOURCE_UNAVAILABLE: '当前流程不可用，请重新选图。',
+  FLOW_CONFLICT: '当前流程已变化，请核对或重新识别。',
+  KEY_CONFLICT: '当前操作已变化，请重试。',
+  RECOGNITION_FAILED: '识别失败，可用原图重试。',
+  GENERATION_FAILED: '生成失败，请重试。',
+  PERSONAL_LIMIT: '今日个人额度已用完，到下一自然日可重试。',
+  GLOBAL_LIMIT: '今日全局额度已用完，到下一自然日可重试。',
+  IMAGE_EXPIRED: '原图已过期，请重新选图。',
+  SAVE_FAILED: '保存失败，请重试。',
+  OP_RUNNING: '操作仍在处理，请稍后核对。'
+}
+const timeoutCodes = new Set(['TIMEOUT', 'RECOGNITION_TIMEOUT', 'GENERATION_TIMEOUT', 'OP_RUNNING'])
+const paths = {recognize: 'recognitions', generate: 'recipes', replace: 'replacements'}
+
+function monotonic() {
+  const engine = typeof wx.getPerformance === 'function'
+    ? wx.getPerformance() as unknown as {now?: () => number} : undefined
+  return typeof engine?.now === 'function' ? engine.now() : Date.now()
+}
+
+export class Cooking {
+  page: PageState = 'confirm'
+  items: string[] = []
+  result?: Delivered
+  busy = ''
+  message = ''
+  saved = false
+  private version: number
+  private recognition?: {id: string; until: number}
+  private recognitionElapsed = 0
+  private firstStarted = false
+  private pending?: Pending
+  private retry?: Retry
+  private eventQueue: {kind: 'LIST_SHOWN' | 'RECIPE_SHOWN'; operationId: string; resultId?: string}[] = []
+  private reporting = false
+  private readonly reported = new Set<string>()
+  private listener?: () => void
+  private blockedUntil = 0
+
+  constructor(readonly image: Uploaded, private readonly authorize: (refresh?: boolean) => Promise<string>,
+              private readonly leave: (message: string) => void, private readonly now = Date.now,
+              private readonly timer = monotonic, private readonly imagePath = '') {
+    this.version = image.version
+  }
+
+  get editable() { return !!this.recognition && this.now() < this.recognition.until }
+  get checking() { return !!this.pending }
+  get limited() { return this.now() < this.blockedUntil }
+
+  subscribe(listener?: () => void) { this.listener = listener }
+
+  private publish() { this.listener?.() }
+
+  private async run(label: string, action: () => Promise<void>) {
+    if (this.busy) return
+    this.busy = label
+    this.message = ''
+    this.publish()
+    try {
+      await action()
+    } catch (failure) {
+      const error = failure instanceof FlowError ? failure : new FlowError('SERVICE_UNAVAILABLE')
+      if (error.code === 'IMAGE_EXPIRED' || error.code === 'RESOURCE_UNAVAILABLE' ||
+          error.code === 'INTERNAL_ACCESS_DENIED') {
+        this.leave(error.code === 'INTERNAL_ACCESS_DENIED' ? '仅向受邀账户开放。' : messages[error.code])
+      } else if (error.code === 'RESULT_EXPIRED') {
+        this.recover()
+      } else {
+        if (error.code === 'PERSONAL_LIMIT' || error.code === 'GLOBAL_LIMIT') {
+          const chinaOffset = 8 * 60 * 60 * 1000
+          const day = 24 * 60 * 60 * 1000
+          this.blockedUntil = (Math.floor((this.now() + chinaOffset) / day) + 1) * day - chinaOffset
+        }
+        this.message = messages[error.code] || '暂时无法完成，请重试。'
+      }
+    } finally {
+      this.busy = ''
+      this.publish()
+    }
+  }
+
+  private async send<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: Record<string, unknown>,
+                        key?: string, timeout?: number): Promise<T> {
+    const deadline = timeout === undefined ? undefined : this.timer() + timeout
+    const send = async (refresh?: boolean) => {
+      const token = await this.authorize(refresh)
+      const remaining = deadline === undefined ? undefined : Math.floor(deadline - this.timer())
+      if (remaining !== undefined && remaining <= 0) throw new FlowError('TIMEOUT')
+      return request<T>(token, method, path, body, key, remaining)
+    }
+    try {
+      return await send()
+    } catch (error) {
+      if (!(error instanceof FlowError) || error.code !== 'SESSION_EXPIRED') throw error
+      // Reauthenticate within the live process and let the same authorized resource decide ownership.
+      return send(true)
+    }
+  }
+
+  private flow(path: string) { return '/flows/' + this.image.flowId + '/' + path }
+
+  recognize() { return this.invoke('recognize') }
+  generate() { return this.invoke('generate') }
+  replace() { return this.invoke('replace') }
+
+  private invoke(action: Action) {
+    if (this.pending) return this.check()
+    if (this.limited) return Promise.resolve()
+    if (action === 'generate' && (!this.editable || this.items.length === 0)) {
+      if (!this.editable) this.recover()
+      this.publish()
+      return Promise.resolve()
+    }
+    if (action === 'replace' && (!this.result || this.now() >= Date.parse(this.result.expiresAt))) {
+      this.recover()
+      this.publish()
+      return Promise.resolve()
+    }
+    return this.run(action === 'recognize' ? '正在识别（计次）' : '正在生成（计次）', async () => {
+      const started = this.timer()
+      const first = action === 'generate' && !this.firstStarted
+      const deadline = started + (first ? Math.max(0, 30000 - this.recognitionElapsed) : 30000)
+      const input: Record<string, unknown> = action === 'recognize' ? {} : action === 'replace'
+        ? {resultId: this.result!.resultId, version: this.version}
+        : {recognitionId: this.recognition!.id, items: [...this.items], version: this.version}
+      if (action === 'generate' && this.retry && this.retry.recognitionId === this.recognition?.id &&
+          JSON.stringify(this.retry.items) === JSON.stringify(this.items)) {
+        input.retryOf = this.retry.operationId
+      }
+      const pending: Pending = {key: await newId(), action, input, elapsed: 0}
+      if (action === 'generate') this.firstStarted = true
+      try {
+        const dispatch = () => this.post<Recognition | Candidate | TaskReply>(pending, deadline)
+        let response = await this.resendWithinBudget(dispatch, deadline)
+        pending.operationId = response.operationId
+        const cutoff = Math.min(deadline, this.timer() + (response.budgetRemainingMs ?? 0))
+        if (this.timer() >= cutoff) throw new FlowError('TIMEOUT')
+        if ('state' in response && response.state === 'TASK') {
+          if (!cloudbaseBusinessEnabled) throw new FlowError('SERVICE_UNAVAILABLE')
+          const signed = await runModelTask(response.task, this.imagePath, Math.floor(cutoff - this.timer()))
+          response = await this.send<Recognition | Candidate>('POST',
+            this.flow('operations/' + response.operationId + '/model-result'),
+            {taskId: response.task.taskId, result: signed}, undefined, Math.floor(cutoff - this.timer()))
+          if (this.timer() >= cutoff) throw new FlowError('TIMEOUT')
+        }
+        if (action === 'recognize' && 'items' in response) {
+          this.applyRecognition(response, this.timer() - started)
+        } else if ('baseVersion' in response) {
+          const decision = {resultId: response.resultId, baseVersion: response.baseVersion}
+          pending.decision = decision
+          const confirm = () => this.decide(pending, 'ACCEPT', cutoff)
+          const receipt = await this.resendWithinBudget(confirm, cutoff)
+          if (this.timer() >= cutoff || receipt.state !== 'DELIVERED') throw new FlowError('TIMEOUT')
+          this.applyRecipe({...response, version: receipt.version})
+        } else {
+          throw new FlowError('TIMEOUT')
+        }
+      } catch (failure) {
+        const error = failure instanceof FlowError ? failure : new FlowError('NETWORK')
+        pending.operationId ??= error.operationId
+        pending.elapsed = this.timer() - started
+        if (timeoutCodes.has(error.code) || error.code === 'NETWORK' || pending.decision) {
+          this.pending = pending
+          this.message = action === 'recognize' ? '识别未能及时完成，请先核对。' : '生成未能及时完成，请先核对。'
+          if (pending.operationId && !pending.decision && error.code !== 'OP_RUNNING') {
+            void this.decide(pending, 'CANCEL').catch(() => {})
+          }
+          return
+        }
+        if (action === 'generate' && error.code === 'GENERATION_FAILED') this.rememberRetry(pending)
+        throw error
+      }
+    })
+  }
+
+  private async resendWithinBudget<T>(send: () => Promise<T>, deadline: number): Promise<T> {
+    try {
+      return await send()
+    } catch (error) {
+      if (!(error instanceof FlowError) || error.code !== 'NETWORK' || this.timer() >= deadline) throw error
+      return send()
+    }
+  }
+
+  private post<T>(pending: Pending, deadline: number) {
+    const remaining = Math.floor(deadline - this.timer())
+    if (remaining <= 0) throw new FlowError('TIMEOUT')
+    return this.send<T>('POST', this.flow(paths[pending.action]), pending.input, pending.key, remaining)
+  }
+
+  private decide(pending: Pending, action: 'ACCEPT' | 'CANCEL', deadline?: number) {
+    const remaining = deadline === undefined ? undefined : Math.floor(deadline - this.timer())
+    if (remaining !== undefined && remaining <= 0) throw new FlowError('TIMEOUT')
+    return this.send<Receipt>('PUT', this.flow('operations/' + pending.operationId + '/decision'),
+      action === 'ACCEPT' ? {action, ...pending.decision} : {action}, undefined, remaining)
+  }
+
+  check() {
+    const pending = this.pending
+    if (!pending) return Promise.resolve()
+    return this.run('正在核对（不计次）', async () => {
+      const found = await this.send<Lookup>('GET', this.flow('lookups/' + pending.key))
+      if (found.lookupState === 'RUNNING' || found.lookupState === 'CANDIDATE') {
+        this.message = '操作仍在处理，请稍后核对。'
+        return
+      }
+      if (found.lookupState === 'DELIVERED') {
+        if (pending.action === 'recognize') {
+          if (found.items && found.operationId && found.version !== undefined) {
+            this.applyRecognition(found as Recognition, pending.elapsed)
+          } else {
+            this.recognition = undefined
+            this.recover()
+          }
+        } else if (pending.decision && pending.operationId) {
+          try {
+            const receipt = await this.decide(pending, 'ACCEPT')
+            if (receipt.state !== 'DELIVERED') throw new FlowError('FLOW_CONFLICT')
+            this.applyRecipe(await this.post<Delivered>(pending, this.timer() + 15000))
+          } catch (error) {
+            if (error instanceof FlowError && error.code === 'FLOW_CONFLICT' && error.data) {
+              this.applyRecipe(error.data as Delivered)
+            } else if (error instanceof FlowError && error.code === 'RESULT_EXPIRED') {
+              this.recover()
+            } else {
+              throw error
+            }
+          }
+        } else if (found.recipe && found.resultId) {
+          this.applyRecipe(found as Delivered)
+        } else {
+          this.recover()
+        }
+        this.pending = undefined
+        return
+      }
+      if (['NOT_ACCEPTED', 'TIMEOUT', 'FAILED', 'CANCELLED'].includes(found.lookupState)) {
+        pending.operationId ??= found.operationId
+        if (pending.action === 'generate' && ['TIMEOUT', 'FAILED'].includes(found.lookupState)) this.rememberRetry(pending)
+        if (pending.action === 'generate' && found.lookupState === 'NOT_ACCEPTED' && !this.result) this.firstStarted = false
+        this.pending = undefined
+        this.message = messages[found.code || ''] || '暂未取得结果，可再次操作。'
+        return
+      }
+      this.message = '暂时无法核对，请稍后重试。'
+    })
+  }
+
+  private rememberRetry(pending: Pending) {
+    if (pending.operationId) {
+      this.retry = {operationId: pending.operationId, recognitionId: String(pending.input.recognitionId),
+        items: pending.input.items as string[]}
+    }
+  }
+
+  private applyRecognition(value: Recognition, elapsed: number) {
+    this.recognition = {id: value.operationId, until: this.now() + 1800000}
+    this.recognitionElapsed = elapsed
+    this.version = value.version
+    this.retry = undefined
+    this.firstStarted = false
+    this.items = [...value.items]
+    this.page = 'confirm'
+  }
+
+  private applyRecipe(value: Delivered) {
+    if (!value.recipe || !value.resultId || value.version === undefined) throw new FlowError('FLOW_CONFLICT')
+    this.version = value.version
+    this.result = value
+    this.items = [...value.finalItems]
+    this.retry = undefined
+    this.saved = false
+    this.page = 'recipe'
+  }
+
+  add(value: string) {
+    if (!this.editable || this.busy || this.pending) return
+    const text = value.trim()
+    if (!text || Array.from(text).length > 20 || !/[\p{L}\p{N}]/u.test(text) || /[\u0000-\u001f\u007f]/u.test(text)) {
+      this.message = '请输入 1–20 字的食材名称。'
+    } else if (this.items.includes(text)) {
+      this.message = '清单已有该食材。'
+    } else if (this.items.length >= 20) {
+      this.message = '最多添加 20 项食材。'
+    } else {
+      this.items = [...this.items, text]
+      this.message = ''
+    }
+    this.publish()
+  }
+
+  remove(index: number) {
+    if (!this.editable || this.busy || this.pending) return
+    this.items = this.items.filter((_, position) => index !== position)
+    this.publish()
+  }
+
+  recover() {
+    if (this.now() >= Date.parse(this.image.expiresAt)) {
+      this.leave(messages.IMAGE_EXPIRED)
+      return
+    }
+    this.page = 'confirm'
+    if (!this.editable) {
+      this.items = []
+      this.message = '清单已失效，可用原图重新识别。'
+    } else if (this.result) {
+      this.items = [...this.result.finalItems]
+      this.message = '请确认食材后再生成。'
+    }
+    this.publish()
+  }
+
+  save() {
+    if (this.pending) return this.check()
+    if (!this.result || this.saved) return Promise.resolve()
+    const result = this.result
+    return this.run('正在保存', async () => {
+      await this.send('PUT', '/saved-recipes/' + result.resultId, {})
+      this.saved = true
+    })
+  }
+
+  shown() {
+    const event = this.page === 'recipe' && this.result
+      ? {kind: 'RECIPE_SHOWN' as const, operationId: this.result.operationId, resultId: this.result.resultId}
+      : this.editable && this.recognition
+        ? {kind: 'LIST_SHOWN' as const, operationId: this.recognition.id} : undefined
+    if (!event || this.reported.has(event.kind)) return
+    if (!this.eventQueue.some(prior => prior.kind === event.kind && prior.operationId === event.operationId)) {
+      this.eventQueue.push(event)
+    }
+    if (!this.reporting) void this.report()
+  }
+
+  private async report() {
+    this.reporting = true
+    try {
+      while (this.eventQueue.length) {
+        const {kind, ...body} = this.eventQueue[0]
+        await this.send('PUT', this.flow('events/' + kind), body)
+        this.reported.add(kind)
+        this.eventQueue.shift()
+      }
+    } catch {
+      // Keep the authorized identifiers in memory for an idempotent retry on the next visible render.
+    } finally {
+      this.reporting = false
+    }
+  }
+}

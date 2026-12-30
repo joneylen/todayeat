@@ -1,0 +1,16 @@
+{
+  "generatedAt": "2026-12-29T15:23:23+08:00",
+  "command": "cli preview --project apps/miniapp/target/eval",
+  "project": "D:\\\\workspace\\\\todayeat\\\\phase1-dev\\\\apps\\\\miniapp\\\\target\\\\eval",
+  "appid": "wx3d07daa33a436854",
+  "libVersion": "3.16.3",
+  "startupPage": "pages/eval/index",
+  "compileCondition": "pages/eval/index",
+  "cloudbaseEnvId": "todayeat-dev-d8goa4p68ec12693a",
+  "evalEnabled": true,
+  "apiBase": "",
+  "packageBytes": 416943,
+  "qr": "docs/eval-preview-qr-2026-12-29-152323.jpg",
+  "cliInfo": "docs/eval-preview-info-2026-12-29-152323.json",
+  "published": false
+}

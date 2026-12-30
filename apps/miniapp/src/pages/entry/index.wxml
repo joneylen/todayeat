@@ -1,0 +1,46 @@
+<view class="entry">
+  <view class="brand-bar" style="padding-top: {{navTop}}px; height: {{navHeight}}px;">
+    <view class="brand" aria-role="img" aria-label="todayeat"></view>
+  </view>
+
+  <block wx:if="{{status === 'ready'}}">
+    <view class="hero">
+      <view class="hero-title">今天吃啥?<view class="title-leaf"></view></view>
+      <view class="hero-description">拍下手边的食材，看看能做哪道菜。</view>
+    </view>
+
+    <view class="capture-frame">
+      <view class="capture-tag"><text class="bolt">⚡</text> AI 一秒识菜</view>
+      <image wx:if="{{imagePath}}" class="capture-preview" mode="aspectFit" src="{{imagePath}}" />
+      <view wx:else class="capture-example" aria-role="img" aria-label="拍摄示例：番茄、鸡蛋、土豆和小葱"></view>
+    </view>
+
+    <view class="actions">
+      <view class="sparkle" aria-hidden="true">✦<text>✦</text></view>
+      <view wx:if="{{selectionMessage}}" class="message">{{selectionMessage}}</view>
+      <button wx:if="{{sessionRetry}}" class="control secondary" bindtap="retrySession">重试连接</button>
+      <button wx:if="{{showSettings}}" class="control secondary" bindtap="openSettings">打开设置</button>
+      <button wx:if="{{imagePath}}" class="control primary" disabled="{{choosing || uploading}}" loading="{{uploading}}" bindtap="submit">上传并识别</button>
+      <button class="control {{imagePath ? 'secondary' : 'primary'}}" disabled="{{choosing || uploading}}" bindtap="takePhoto">
+        <view class="camera-icon" aria-hidden="true"></view>{{imagePath ? '重拍' : '拍照'}}
+      </button>
+      <button class="control secondary" disabled="{{choosing || uploading}}" bindtap="chooseAlbum">
+        <view class="album-icon" aria-hidden="true"></view>{{imagePath ? '重新选图' : '从相册选择'}}
+      </button>
+      <view class="journey">
+        <view class="journey-item"><view class="journey-number">1</view><text>拍食材</text></view>
+        <text class="journey-arrow">→</text>
+        <view class="journey-item"><view class="journey-number">2</view><text>认食材</text></view>
+        <text class="journey-arrow">→</text>
+        <view class="journey-item"><view class="journey-number">3</view><text>出菜谱</text></view>
+      </view>
+    </view>
+  </block>
+
+  <view wx:else class="login">
+    <view class="login-title">{{title || '正在登录'}}</view>
+    <view wx:if="{{description}}" class="message">{{description}}</view>
+    <button wx:if="{{status === 'failed'}}" class="control primary" bindtap="signIn">{{retryLabel}}</button>
+  </view>
+  <button wx:if="{{showEval}}" class="eval-link" bindtap="openEval">模型验证</button>
+</view>

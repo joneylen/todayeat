@@ -40,7 +40,7 @@ HTTPS，环境主机由 10 定义，统一前缀 /api/v1。除上传文件外请
 | 编号 | 方法与路径 | 作用 | REQ | TBL |
 | --- | --- | --- | --- | --- |
 | API-001 | POST /sessions | 微信登录 | REQ-001 | TBL-001、TBL-002 |
-| API-002 | PUT /flows/{F}/image | 上传原图 | REQ-002 | TBL-003、TBL-004 |
+| API-002 | POST /flows/{F}/image | 上传原图 | REQ-002 | TBL-003、TBL-004 |
 | API-003 | POST /flows/{F}/recognitions | 同步识别 | REQ-003、REQ-006 | TBL-003 至 TBL-007、TBL-010 |
 | API-004 | POST /flows/{F}/recipes | 首次生成及主动重试 | REQ-003、REQ-004、REQ-006 | TBL-003、TBL-005 至 TBL-008、TBL-010 至 TBL-013 |
 | API-005 | POST /flows/{F}/replacements | 换一道 | REQ-004、REQ-006 | 同 API-004 |
@@ -53,7 +53,7 @@ HTTPS，环境主机由 10 定义，统一前缀 /api/v1。除上传文件外请
 
 **API-001 登录。** 请求 {"code":"微信临时凭证"}。后端调用 code2session 并按应用与用户标识唯一映射账户。认证并映射账户之后校验内测准入。未准入返回 403 INTERNAL_ACCESS_DENIED，不签发令牌；允许保留本次身份映射这一既有登录副作用，不创建会话、流程、上传、模型调用或保存。200 示例 {"token":"不透明会话令牌","expiresAt":"2026-12-26T00:00:00Z"}。登录可签发独立会话，丢包后重新获取 code，沿用同一账户。失败停留入口，重试成功进入图片选择。专用错误 LOGIN_CODE_INVALID、LOGIN_UNAVAILABLE、INTERNAL_ACCESS_DENIED。
 
-**API-002 上传。** 路径 F 为本次选图生成的 UUID，先用 API-008 登记 UPLOAD_START。multipart/form-data 仅含 file 二进制。单图接受 JPEG 或 PNG，最多 8 MiB、1600 万像素，有界解码确认真实格式并去元数据。上传限制按 §3 末尾的真机验证任务检查。200 示例 {"flowId":"F","version":0,"expiresAt":"2027-01-01T00:00:00Z"}。先检查 F 已由 API-008 建立且属于本账户，否则返回 RESOURCE_UNAVAILABLE；CLOSED 返回 FLOW_CONFLICT；已有图片过期返回 IMAGE_EXPIRED；其余情况下同文件内容复用成功结果，不同内容返回 KEY_CONFLICT。并发胜者登记对象，失败写入的孤立对象由清理任务处理。到期后原图禁读，重拍／重选换 F。专用错误 IMAGE_TOO_LARGE、IMAGE_UNSUPPORTED、UPLOAD_FAILED、IMAGE_EXPIRED、KEY_CONFLICT、FLOW_CONFLICT。
+**API-002 上传。** POST 的路径 F 为本次选图生成的 UUID，先用 API-008 登记 UPLOAD_START。微信小程序使用 wx.uploadFile，multipart/form-data 仅含 file 二进制。单图接受 JPEG 或 PNG，最多 8 MiB、1600 万像素，有界解码确认真实格式并去元数据。上传限制按 §3 末尾的真机验证任务检查。200 示例 {"flowId":"F","version":0,"expiresAt":"2027-01-01T00:00:00Z"}。先检查 F 已由 API-008 建立且属于本账户，否则返回 RESOURCE_UNAVAILABLE；CLOSED 返回 FLOW_CONFLICT；已有图片过期返回 IMAGE_EXPIRED；其余情况下同文件内容复用成功结果，不同内容返回 KEY_CONFLICT。并发胜者登记对象，失败写入的孤立对象由清理任务处理。到期后原图禁读，重拍／重选换 F。专用错误 IMAGE_TOO_LARGE、IMAGE_UNSUPPORTED、UPLOAD_FAILED、IMAGE_EXPIRED、KEY_CONFLICT、FLOW_CONFLICT。
 
 **API-003 至 API-005 共用同步调用契约。** Idempotency-Key 为客户端本次操作的 UUID，绑定账户、F、操作类型及规范化输入。服务端另返 operationId。预算内通信重送复用原键，进行中返回 OP_RUNNING，终态复用成功或原失败，已过交付期限的候选返回对应超时。此时若原键尚无操作，同键重送只完成该次原请求的首次受理。键冲突返回 KEY_CONFLICT。用户明确重试、换一道才用新键，每次仍走配额判定。超时后的第一次再操作不得用同键 POST 重放充当核对；须先调用 API-009。原请求未受理时，API-009 返回未受理且不创建操作。流程只允许一个占用当前版本的菜谱操作，并且同一时刻只允许一个识别操作。个人／全局超限、操作冲突、幂等冲突适用于这三个接口。
 
@@ -157,3 +157,10 @@ API-008 的三类客户端事件统一由服务端赋 reason 为空串，落库�
 | --- | --- | --- |
 | 上传兼容与限制 | 真机验证 JPEG／PNG、8 MiB、1600 万像素，覆盖支持格式、限制边界和超限提示。 | 09 验收用例定义，真机验收时执行 |
 | 端到端安全余量 | 以 1500 毫秒试测，覆盖传输、交付确认和渲染，检查确认丢包及迟到响应。按实测在 09 验收中确定余量。 | 09 验收定值 |
+
+### API-010 至 API-013 一期图库（REQ-007）
+
+- API-010 `POST /api/v1/gallery/lookup` 提交 `kind`（`INGREDIENT`、`RECIPE`）和 `names`（最多 60 项），返回命中 `items`，单项包含查询 `name` 和持久 `fileId`。仅查已发布记录，无副作用：食材先经既有 `ingredient_alias` 归一为规范名（如生抽、老抽→酱油），再在对应 `kind` 下匹配主名或 `gallery_image_name` 别名；名称按 NFC 规范化并限长 64。
+- API-011 `PUT /api/v1/gallery/batches/{batchId}` 提交 `items`（每项 `kind`、`name`，最多 60 组），`GET` 读取批次逐项状态。相同 UUID 同内容可重放，内容变化返回 409；提交主名不得与同类别其他图的别名冲突。
+- API-012 `POST /api/v1/gallery/jobs/{key}/{action}`。动作 `ticket` 对排队项签发短时执行票，`receipt` 接收云端签名回执，`approve` 或 `reject` 仅处理待复核项。`GET` 批次可获得进度及候选 ID。API-011/012 需要独立的运维账号和运维密钥。停用或鉴权失败返回 403，前置状态不符返回 409，参数不符返回 400。
+- API-013 `PUT /api/v1/gallery/images/{key}/names` 提交 `{"names":["别名1","别名2"]}` 设置该图别名列表（替换语义，NFC 规范化、限长 64、去重；与主名相同项忽略），返回 `{key,kind,name,aliases}`；`GET /api/v1/gallery/images/{key}/names` 读取相同结构。仅能为已存在的 `gallery_image` 设置，不存在返回 404；与另一张图主名或别名冲突返回 409；不会创建图库任务、改变状态或触发生图。需要独立运维账号与 `X-Gallery-Operator-Key`，普通会话或缺少有效运维密钥返回 403。

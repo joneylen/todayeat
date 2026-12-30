@@ -1,0 +1,244 @@
+{
+  "items": [
+    {
+      "kind": "INGREDIENT",
+      "name": "番茄"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "鸡蛋"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "小葱"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "土豆"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "黄瓜"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "大白菜"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "青椒"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "茄子"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "胡萝卜"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "洋葱"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "大蒜"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "生姜"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "西兰花"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "白萝卜"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "莲藕"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "冬瓜"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "南瓜"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "菠菜"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "芹菜"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "上海青"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "生菜"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "韭菜"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "豆芽"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "豌豆"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "玉米"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "香菇"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "金针菇"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "木耳"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "豆腐"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "豆腐干"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "五花肉"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "猪里脊"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "牛肉"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "鸡胸肉"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "鸡腿"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "鲫鱼"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "虾仁"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "筒骨"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "西葫芦"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "香菜"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "盐"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "食用油"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "酱油"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "醋"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "料酒"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "白糖"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "淀粉"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "胡椒粉"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "花椒"
+    },
+    {
+      "kind": "INGREDIENT",
+      "name": "辣椒粉"
+    },
+    {
+      "kind": "RECIPE",
+      "name": "酸辣土豆丝"
+    },
+    {
+      "kind": "RECIPE",
+      "name": "番茄炒蛋"
+    },
+    {
+      "kind": "RECIPE",
+      "name": "麻婆豆腐"
+    },
+    {
+      "kind": "RECIPE",
+      "name": "红烧肉"
+    },
+    {
+      "kind": "RECIPE",
+      "name": "宫保鸡丁"
+    },
+    {
+      "kind": "RECIPE",
+      "name": "鱼香茄子"
+    },
+    {
+      "kind": "RECIPE",
+      "name": "青椒肉丝"
+    },
+    {
+      "kind": "RECIPE",
+      "name": "清炒西兰花"
+    },
+    {
+      "kind": "RECIPE",
+      "name": "蒜蓉空心菜"
+    },
+    {
+      "kind": "RECIPE",
+      "name": "可乐鸡翅"
+    }
+  ]
+}

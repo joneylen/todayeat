@@ -59,3 +59,39 @@ Phase 0 完成文档评审和跨文档核对。Phase 1 启动工程、资质和�
 | 并行人力与验收责任 | 按表中唯一签收角色实名指派，按依赖排期 | Len | 各任务启动前 |
 | 备案及真机联调入口 | 立即查状态，以实际回执和许可决定排期 | Len | 真机联调前 |
 | 09 验收用例对齐 | 本次按任务约束不改 09。CHG-008 的 API-009、确认页恢复、识别互斥和内测未准入须另文补入 09 后再作为验收门禁 | Len | 文档复核关闭前 |
+
+## 5. 首批工程与会话执行记录
+
+2026-12-28，分支 `joneylen/phase1-dev` 从主干 `f44c19b` 实施。自动化使用隔离容器、`todayeat_it` 测试库、合成配置和微信替身。
+
+| 任务 | 本地证据 | 待签收内容 |
+| --- | --- | --- |
+| TASK-004 / TC-004 | Java 21.0.12.1、Spring Boot 4.0.10、Maven Wrapper 3.3.4 固定 Maven 3.9.16、MySQL 8.4.13。空库、从 001 升级、重跑、STARTED 恢复、结构及摘要失配停止均通过。新增 GitHub Actions 工作流。 | 托管 CI 检查和工程签收。 |
+| TASK-005 / TC-005 | `seasoning-001` 两次导入结果一致：11 项白名单、13 条名称映射（含生抽、老抽），别名冲突时全批回滚。 | 确认编制人和使用许可，导入联调库。 |
+| TASK-006 / TC-006 | API-001 新登录、凭证错误、上游故障、并发开户、密钥轮换、账户隔离、24 小时到期和撤销通过。未准入只保留身份映射，撤回名单立即拦截已有会话。 | TASK-002 的批准配置和真机、真实微信；F／O／R 越权随对应接口测试。 |
+| TASK-012 / TC-006、TC-007、TC-018 | Node.js 22.24.0、npm 10.9.9、TypeScript 5.9.3、微信 API 类型 5.3.2。登录失败与重试、403 专用状态、内存会话、选图、取消与权限提示通过替身测试。 | 微信开发者工具原生运行、真机生命周期和设备矩阵、图片处理、上传及 PUT multipart 验证。 |
+| TASK-015 | 只读核查仓库部署资料和 Docker 上下文。已确认本机开发资源可用，未取得获授权的封闭内测目标、访问方式、HTTPS 主机、隔离数据配置或已批准名单。 | 依 §2 推进前置任务后，验证部署、DNS/TLS、真实准入、恢复和容量。 |
+
+后端容器在 `/workspace/apps/server` 执行 `sh ./mvnw -B -ntp clean verify dependency:tree -DoutputFile=target/dependency-tree.txt`，输出 `BUILD SUCCESS`，2 项 Test 与 11 项 IT，失败、错误和跳过均为 0。报告及依赖树位于 `apps/server/target/`，打包产物为 `todayeat-server-0.1.0-SNAPSHOT.jar`。在同一隔离测试库用 JAR 执行 `migrate`、`seed`、`seed`，输出三条 `Database command complete`。用合成应用参数在容器内启动 JAR，健康检查返回 `UP`，空对象登录返回 400 `INVALID_INPUT`，无会话访问业务路径返回 401 `SESSION_EXPIRED`。
+
+小程序容器在 `/workspace` 执行 `npm ci --no-audit --no-fund` 与 `npm run test:miniapp`，构建生成 `apps/miniapp/miniprogram/`，4 项测试通过、0 项失败、0 项跳过。本机检测到微信开发者工具 2.02.0。
+
+从仓库根目录使用 PowerShell 复跑。测试账号为一次性合成配置，等 MySQL 就绪再执行后端验证。
+
+```powershell
+docker network create todayeat-phase1-dev-test
+docker run --rm -d --name todayeat-phase1-dev-db --network todayeat-phase1-dev-test -e MYSQL_DATABASE=todayeat_it -e MYSQL_USER=integration -e MYSQL_PASSWORD=integration-only -e MYSQL_RANDOM_ROOT_PASSWORD=yes mysql:8.4
+docker exec todayeat-phase1-dev-db mysqladmin ping --silent
+docker run --rm --network todayeat-phase1-dev-test -e 'TODAYEAT_IT_DB_URL=jdbc:mysql://todayeat-phase1-dev-db:3306/todayeat_it?allowPublicKeyRetrieval=true&sslMode=DISABLED' -e TODAYEAT_IT_DB_USER=integration -e TODAYEAT_IT_DB_PASSWORD=integration-only --mount "type=bind,source=$($PWD.Path),target=/workspace" -w /workspace/apps/server maven:3.9-eclipse-temurin-21 sh ./mvnw -B -ntp clean verify dependency:tree '-DoutputFile=target/dependency-tree.txt'
+docker run --rm --mount "type=bind,source=$($PWD.Path),target=/workspace" -w /workspace node:22-bookworm-slim sh -ec 'node -v; npm -v; npm ci --no-audit --no-fund; npm run test:miniapp'
+docker stop todayeat-phase1-dev-db
+docker network rm todayeat-phase1-dev-test
+```
+
+- 09 §2 的 TC-006 尚缺开关关闭、未准入不签发、撤回名单后业务拒绝的验收步骤。已按 04 §3、05 §4、10 §1 补自动化，09 仍按本文件 §4 后续对齐。跨账号 F／O／R 和 TC-002 两段证据分别随业务接口和真机接入验证。
+- 00 §4 指向 02 的包管理工具选型，02 §2 未锁定具体工具。首批沿用现有 Node 22 容器并使用 npm workspace，CI 跟随 GitHub 托管。08 §2 的 TASK-015 仍依赖 TASK-002、004、007–013，提前交付仅含会话的隔离联调入口需要确认节点与目标。
+- Len 确认真实 AppID、域名、体验成员、后端名单与受控账户核对方式、备案及隐私证据；运维确认部署目标、权限、DNS/TLS、独立数据和运行身份。模型、价格、个人和全局额度及安全余量按 02 §7、09 §2.2 和 §3 评测签收。结果核对后的页面动作及切回前台时点仍见 01 §9、06 §5。
+
+### TASK-021 一期图库（REQ-007，API-010 至 API-012，TBL-016）
+
+完成只读命中、通用占位、受限后端队列、同名去重和人工复核发布，按 TC-028 验证。真实批量执行以当前赠送额度和首小批实际抵扣为门禁。

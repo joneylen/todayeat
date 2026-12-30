@@ -1,0 +1,41 @@
+<view class="screen">
+  <view class="nav" style="padding-top: {{navTop}}px; height: {{navHeight}}px;">
+    <button class="back" bindtap="back" aria-label="返回拍照首页"><view class="chevron"></view></button>
+    <text>确认食材</text>
+  </view>
+
+  <view class="content {{editable || checking ? 'with-footer' : ''}}">
+    <view wx:if="{{editable}}" class="title">识别到 {{items.length}} 种食材</view>
+    <view wx:if="{{busy}}" class="status">{{busy}}</view>
+    <view wx:if="{{message}}" class="status">{{message}}</view>
+
+    <block wx:if="{{editable}}">
+      <view wx:if="{{items.length}}" class="ingredient-card">
+        <view wx:for="{{items}}" wx:key="*this" class="ingredient">
+          <view class="ingredient-photo ingredient-generic" aria-hidden="true">
+            <image wx:if="{{thumbnails[item]}}" class="ingredient-image" mode="aspectFill" src="{{thumbnails[item]}}" data-name="{{item}}" data-url="{{thumbnails[item]}}" binderror="thumbnailError" />
+            <view wx:else class="ingredient-leaf"></view>
+          </view>
+          <text class="ingredient-name">{{item}}</text>
+          <button class="remove" data-index="{{index}}" bindtap="remove" disabled="{{!!busy || checking}}" aria-label="删除{{item}}"><view class="cross"></view></button>
+        </view>
+      </view>
+      <view wx:else class="status">请至少添加一项食材。</view>
+      <view class="add-field">
+        <view class="add-icon" aria-hidden="true"></view>
+        <input value="{{input}}" placeholder="补充食材" placeholder-class="placeholder" bindinput="input" bindconfirm="add" confirm-type="done" disabled="{{!!busy || checking}}" />
+        <button class="add" bindtap="add" disabled="{{!!busy || checking}}">添加</button>
+      </view>
+    </block>
+
+    <button wx:if="{{!editable && !checking && !busy}}" class="reselect" bindtap="recognize" disabled="{{limited}}">用原图重新识别</button>
+    <button class="reselect" bindtap="reselect" disabled="{{!!busy}}">重新选图</button>
+  </view>
+
+  <view wx:if="{{editable || checking}}" class="footer">
+    <button wx:if="{{checking}}" class="primary" bindtap="check" disabled="{{!!busy}}">核对上次结果</button>
+    <button wx:else class="primary" bindtap="generate" disabled="{{!items.length || !!busy || limited}}">
+      <view class="pot" aria-hidden="true"></view>生成菜谱
+    </button>
+  </view>
+</view>

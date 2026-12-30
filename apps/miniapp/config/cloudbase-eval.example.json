@@ -1,0 +1,5 @@
+{
+  "enabled": false,
+  "cloudbaseEnvId": "",
+  "notes": "Copy this file to apps/miniapp/config/cloudbase-eval.local.json. Keep enabled false until a real mini program AppID and CloudBase env ID are both configured. Never put AppSecret, API keys, or tokens here."
+}

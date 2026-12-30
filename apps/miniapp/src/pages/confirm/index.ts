@@ -1,0 +1,84 @@
+import { returnToEntry, token } from '../../state/active-flow'
+import { currentCooking } from '../../state/cooking-session'
+import { GalleryBinding } from '../../services/gallery'
+
+Page({
+  data: {
+    navTop: 20, navHeight: 44,
+    thumbnails: {} as Record<string, string>,
+    visible: false, items: [] as string[], input: '', busy: '', message: '',
+    editable: false, checking: false, limited: false
+  },
+  gallery: undefined as GalleryBinding | undefined,
+
+  onLoad() {
+    this.gallery = new GalleryBinding()
+    const capsule = wx.getMenuButtonBoundingClientRect?.()
+    if (capsule?.height && capsule.top >= 8) {
+      this.setData({ navTop: capsule.top - 8, navHeight: capsule.height + 16 })
+    }
+    const flow = currentCooking()
+    if (!flow) {
+      wx.navigateBack()
+      return
+    }
+    if (!flow.editable && !flow.checking && !flow.result && !flow.message && !flow.busy) void flow.recognize()
+  },
+
+  onShow() {
+    this.setData({ visible: true })
+    currentCooking()?.subscribe(() => this.refresh())
+    this.refresh()
+  },
+
+  onHide() {
+    this.setData({ visible: false })
+    this.gallery?.reset()
+    currentCooking()?.subscribe()
+  },
+
+  onUnload() { this.gallery?.reset(); currentCooking()?.subscribe() },
+
+  refresh() {
+    const flow = currentCooking()
+    if (!flow || !this.data.visible) return
+    if (flow.page === 'recipe') {
+      this.gallery?.reset()
+      this.setData({ visible: false })
+      wx.redirectTo({url: '/pages/recipe/index', fail: () => this.setData({visible: true, message: '菜谱已就绪，请再次打开。'})})
+      return
+    }
+    this.gallery?.sync('INGREDIENT', flow.items, token, thumbnails => this.setData({thumbnails}))
+    this.setData({items: flow.items, busy: flow.busy, message: flow.message,
+      editable: flow.editable, checking: flow.checking, limited: flow.limited},
+    () => { if (this.data.visible && !this.data.busy) flow.shown() })
+  },
+
+  thumbnailError(event: WechatMiniprogram.BaseEvent) {
+    const {name, url} = event.currentTarget.dataset
+    if (typeof name !== 'string' || this.data.thumbnails[name] !== url) return
+    const thumbnails = {...this.data.thumbnails}
+    delete thumbnails[name]
+    this.setData({thumbnails})
+  },
+
+  input(event: WechatMiniprogram.Input) { this.setData({input: event.detail.value}) },
+
+  add() {
+    const flow = currentCooking()
+    if (!flow) return
+    const previous = flow.items.length
+    flow.add(this.data.input)
+    if (flow.items.length !== previous) this.setData({input: ''})
+  },
+
+  remove(event: WechatMiniprogram.TouchEvent) {
+    currentCooking()?.remove(Number(event.currentTarget.dataset.index))
+  },
+
+  recognize() { void currentCooking()?.recognize() },
+  generate() { void currentCooking()?.generate() },
+  check() { void currentCooking()?.check() },
+  back() { wx.navigateBack() },
+  reselect() { returnToEntry('请重新选择食材图片。') }
+})

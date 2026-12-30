@@ -1,0 +1,37 @@
+page { background: #f7f2e8; color: #223d24; }
+.screen { min-height: 100vh; }
+.nav { position: relative; box-sizing: content-box; display: flex; align-items: center; justify-content: center; font-size: 35rpx; font-weight: 700; }
+button { box-sizing: border-box; margin: 0; padding: 0; border: 0; line-height: 1.2; }
+button::after { border: 0; }
+button[disabled] { opacity: .55; }
+.back { position: absolute; left: 19rpx; bottom: 0; display: grid; place-items: center; width: 62rpx; height: 100%; max-height: 100rpx; background: transparent; color: inherit; }
+.chevron { width: 21rpx; height: 21rpx; border-left: 4rpx solid currentColor; border-bottom: 4rpx solid currentColor; border-radius: 2rpx; transform: translateX(5rpx) rotate(45deg); }
+.content { padding: 42rpx 40rpx 44rpx; }
+.with-footer { padding-bottom: calc(188rpx + env(safe-area-inset-bottom)); }
+.title { margin: 0 0 39rpx; font-family: "Songti SC", "Noto Serif CJK SC", SimSun, "STSong", serif; font-size: 68rpx; font-weight: 700; line-height: 1.16; overflow-wrap: anywhere; }
+.ingredient-card { padding: 6rpx 32rpx; border-radius: 31rpx; background: #fcfbf6; box-shadow: 0 8rpx 18rpx #51462e19; }
+.ingredient { display: flex; align-items: center; gap: 23rpx; min-height: 148rpx; }
+.ingredient + .ingredient { border-top: 2rpx solid #eae6db; }
+.ingredient-photo { display: grid; flex: none; place-items: center; width: 99rpx; height: 99rpx; border-radius: 17rpx; background-color: #e7eddb; background-size: cover; background-position: center; }
+.ingredient-image { display: block; width: 99rpx; height: 99rpx; border-radius: 17rpx; }
+.ingredient-leaf { width: 34rpx; height: 25rpx; border-radius: 100% 0 100% 0; background: #78976b; transform: rotate(-10deg); }
+.ingredient-name { flex: 1; min-width: 0; padding: 12rpx 0; overflow-wrap: anywhere; font-size: 33rpx; font-weight: 650; }
+.remove, .remove[disabled] { display: grid; flex: none; place-items: center; width: 56rpx; height: 80rpx; margin-right: -9rpx; background: transparent; color: #81837a; }
+.cross { position: relative; width: 28rpx; height: 28rpx; }
+.cross::before, .cross::after { content: ""; position: absolute; left: 0; top: 12rpx; width: 28rpx; height: 3rpx; border-radius: 2rpx; background: currentColor; transform: rotate(45deg); }
+.cross::after { transform: rotate(-45deg); }
+.add-field { box-sizing: border-box; display: flex; align-items: center; gap: 18rpx; min-height: 92rpx; margin-top: 33rpx; padding: 10rpx 12rpx 10rpx 28rpx; border: 2rpx solid #e6e0d6; border-radius: 999rpx; background: #fcfbf6; }
+.add-field input { flex: 1; min-width: 0; color: #223d24; font-size: 29rpx; }
+.placeholder { color: #989a92; }
+.add-icon { position: relative; box-sizing: border-box; width: 26rpx; height: 26rpx; border: 3rpx solid #969a91; border-right-color: transparent; border-radius: 50%; }
+.add-icon::before, .add-icon::after { content: ""; position: absolute; background: #969a91; border-radius: 3rpx; }
+.add-icon::before { width: 18rpx; height: 4rpx; top: 3rpx; left: 11rpx; transform: rotate(-45deg); }
+.add-icon::after { width: 12rpx; height: 3rpx; top: 20rpx; left: 17rpx; transform: rotate(45deg); }
+.add, .add[disabled] { flex: none; min-width: 116rpx; height: 64rpx; border-radius: 999rpx; color: #223d24; background: #e7eee4; font-size: 28rpx; font-weight: 700; }
+.footer { position: fixed; z-index: 2; right: 0; bottom: 0; left: 0; padding: 32rpx 40rpx calc(30rpx + env(safe-area-inset-bottom)); border-radius: 40rpx 40rpx 0 0; background: #fcfbf6; box-shadow: 0 -5rpx 18rpx #60533a10; }
+.primary, .primary[disabled] { display: flex; align-items: center; justify-content: center; gap: 19rpx; width: 100%; height: 97rpx; border-radius: 999rpx; background: #244421; color: #fffef6; box-shadow: 0 5rpx 12rpx #273e202b; font-size: 34rpx; font-weight: 700; }
+.pot { position: relative; box-sizing: border-box; width: 29rpx; height: 20rpx; margin-top: 8rpx; border-radius: 2rpx 2rpx 7rpx 7rpx; background: currentColor; }
+.pot::before { content: ""; position: absolute; left: -4rpx; top: -6rpx; width: 37rpx; height: 4rpx; border-radius: 3rpx; background: currentColor; }
+.pot::after { content: ""; position: absolute; left: 9rpx; top: -12rpx; width: 8rpx; height: 5rpx; border: 2rpx solid currentColor; border-radius: 5rpx 5rpx 0 0; }
+.status { margin: 0 0 22rpx; padding: 19rpx 22rpx; border-radius: 17rpx; background: #eaf0e4; font-size: 28rpx; line-height: 1.5; overflow-wrap: anywhere; }
+.reselect, .reselect[disabled] { width: fit-content; margin: 30rpx auto 0; padding: 12rpx 20rpx; background: transparent; color: #3a533b; font-size: 26rpx; }

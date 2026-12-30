@@ -1,23 +1,6 @@
 name: todayeat-dev
 
 services:
-  # JDK 21 + Maven 3.9 工具链（项目源码挂载到 /workspace）
-  java:
-    image: maven:3.9-eclipse-temurin-21
-    container_name: todayeat-java
-    working_dir: /workspace
-    command: ["sleep", "infinity"]
-    environment:
-      TZ: Asia/Shanghai
-    volumes:
-      - ..:/workspace
-      - maven-repo:/root/.m2
-    tty: true
-    stdin_open: true
-    restart: unless-stopped
-    networks:
-      - todayeat
-
   # Node.js 22 LTS（TypeScript 小程序/管理端工具链）
   node:
     image: node:22-bookworm-slim
@@ -60,6 +43,33 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+    networks:
+      - todayeat
+
+  # 本地后端，连主库 todayeat，宿主 18080
+  server:
+    image: maven:3.9-eclipse-temurin-21
+    container_name: todayeat-server
+    command: ["java", "-jar", "/local/server.jar"]
+    env_file: .local-session/.env.runtime
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: local-session
+      TODAYEAT_INTERNAL_ACCESS_ENABLED: "true"
+      TODAYEAT_INTERNAL_ALLOWLIST_PATH: /local/allowlist.txt
+    volumes:
+      - ./.local-session:/local:ro
+    ports:
+      - "127.0.0.1:18080:8080"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 8
+    depends_on:
+      mysql:
+        condition: service_healthy
     networks:
       - todayeat
 

@@ -1,0 +1,32 @@
+page { background: #f7f3e9; color: #223d24; }
+.screen { min-height: 100vh; }
+.nav { position: relative; box-sizing: content-box; display: flex; align-items: center; justify-content: center; font-size: 35rpx; font-weight: 700; }
+button { box-sizing: border-box; margin: 0; padding: 0; border: 0; line-height: 1.2; }
+button::after { border: 0; }
+button[disabled] { opacity: .56; }
+.back, .back[disabled] { position: absolute; left: 19rpx; bottom: 0; display: grid; place-items: center; width: 62rpx; height: 100%; max-height: 100rpx; background: transparent; color: inherit; }
+.chevron { width: 21rpx; height: 21rpx; border-left: 4rpx solid currentColor; border-bottom: 4rpx solid currentColor; border-radius: 2rpx; transform: translateX(5rpx) rotate(45deg); }
+.content { padding: 22rpx 40rpx 40rpx; }
+.with-footer { padding-bottom: calc(188rpx + env(safe-area-inset-bottom)); }
+.dish-placeholder { position: relative; display: grid; place-items: center; height: 332rpx; overflow: hidden; border-radius: 29rpx; background: linear-gradient(150deg, #b99161, #e6cda5 54%, #b69062); box-shadow: 0 8rpx 20rpx #51462e21; }
+.dish-image { position: absolute; inset: 0; width: 100%; height: 100%; }
+.napkin { position: absolute; width: 80%; height: 83%; border-radius: 11rpx; background: repeating-linear-gradient(90deg, #e3d9ca, #e3d9ca 5rpx, #e0d6c7 7rpx, #ded3c2 8rpx); box-shadow: 0 7rpx 17rpx #59432546; transform: translate(15rpx, 27rpx) rotate(-12deg); }
+.plate { position: relative; box-sizing: border-box; width: 63%; height: 75%; border: 3rpx solid #c6b49a; border-radius: 50%; background: radial-gradient(ellipse at 49% 42%, #f5efdf 0%, #eee3ce 53%, #d9cbb4 59%, #f9f2e1 68%, #eee1ca 79%); box-shadow: 0 16rpx 25rpx #5d462957, inset 0 0 9rpx #fff9e6; }
+.title { margin: 31rpx 0 32rpx; font-family: "Songti SC", "Noto Serif CJK SC", SimSun, "STSong", serif; font-size: 56rpx; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.card { padding: 31rpx 32rpx 32rpx; border-radius: 30rpx; background: #fcfbf6; box-shadow: 0 8rpx 18rpx #51462e19; }
+.card + .card { margin-top: 25rpx; }
+.section { display: flex; align-items: flex-start; gap: 9rpx; margin-bottom: 12rpx; font-size: 32rpx; font-weight: 700; line-height: 1.35; }
+.dot { width: 10rpx; height: 10rpx; margin-top: 3rpx; border-radius: 50%; background: #60865c; }
+.line, .step { color: #2f3029; font-size: 28rpx; line-height: 1.68; overflow-wrap: anywhere; }
+.pantry { color: #6c6c64; }
+.step { display: flex; align-items: baseline; gap: 10rpx; padding-left: 6rpx; }
+.step-number { flex: none; }
+.step text:last-child { min-width: 0; }
+.footer { position: fixed; z-index: 2; right: 0; bottom: 0; left: 0; display: flex; gap: 24rpx; padding: 32rpx 40rpx calc(30rpx + env(safe-area-inset-bottom)); border-radius: 40rpx 40rpx 0 0; background: #fcfbf6; box-shadow: 0 -5rpx 18rpx #60533a10; }
+.primary, .primary[disabled], .secondary, .secondary[disabled] { display: flex; align-items: center; justify-content: center; gap: 18rpx; height: 97rpx; border-radius: 999rpx; font-size: 34rpx; font-weight: 700; white-space: nowrap; }
+.primary, .primary[disabled] { flex: 1; background: #244421; color: #fffef6; box-shadow: 0 5rpx 12rpx #273e202b; }
+.secondary, .secondary[disabled] { width: 242rpx; background: #e7eee4; color: #223d24; }
+.swap { color: #8ea18d; font-size: 43rpx; line-height: 1; }
+.bookmark { position: relative; width: 24rpx; height: 33rpx; border-radius: 5rpx 5rpx 2rpx 2rpx; background: currentColor; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 79%, 0 100%); }
+.bookmark::after { content: ""; position: absolute; top: 8rpx; left: 6rpx; width: 12rpx; height: 3rpx; border-radius: 2rpx; background: #244421; }
+.status { margin: 0 0 22rpx; padding: 19rpx 22rpx; border-radius: 17rpx; background: #eaf0e4; font-size: 28rpx; line-height: 1.5; overflow-wrap: anywhere; }

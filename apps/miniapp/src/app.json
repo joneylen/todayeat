@@ -1,0 +1,9 @@
+{
+  "pages": ["pages/entry/index", "pages/confirm/index", "pages/recipe/index", "pages/eval/index"],
+  "window": {
+    "navigationBarTitleText": "今天吃啥",
+    "navigationBarBackgroundColor": "#fff9ef",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#fff9ef"
+  }
+}

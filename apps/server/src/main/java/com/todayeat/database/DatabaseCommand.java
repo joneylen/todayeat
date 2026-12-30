@@ -7,7 +7,7 @@ public final class DatabaseCommand {
 
     public static void run(String[] args) {
         if (args.length != 1) {
-            throw new IllegalArgumentException("Expected migrate or seed");
+            throw new IllegalArgumentException("Expected migrate, seed or seed-gallery");
         }
         try (var connection = DriverManager.getConnection(required("TODAYEAT_DB_URL"),
                 required("TODAYEAT_DB_USER"), required("TODAYEAT_DB_PASSWORD"))) {
@@ -18,6 +18,7 @@ public final class DatabaseCommand {
                 case "migrate" -> SchemaMigration.apply(connection);
                 case "seed" -> IngredientSeed.apply(connection, required("TODAYEAT_SEED_AUTHOR"),
                         required("TODAYEAT_SEED_LICENSE_NOTE"));
+                case "seed-gallery" -> GalleryAliasSeed.apply(connection);
                 default -> throw new IllegalArgumentException("Unknown database command");
             }
             System.out.println("Database command complete: " + args[0]);

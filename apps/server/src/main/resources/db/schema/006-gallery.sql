@@ -1,0 +1,23 @@
+CREATE TABLE gallery_image (
+    image_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    kind ENUM('INGREDIENT','RECIPE') NOT NULL,
+    name VARCHAR(64) NOT NULL,
+    state ENUM('QUEUED','DISPATCHED','REVIEW','PUBLISHED','REJECTED') NOT NULL DEFAULT 'QUEUED',
+    file_id VARCHAR(384) CHARACTER SET ascii COLLATE ascii_bin,
+    provider_request_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin,
+    elapsed_ms INT UNSIGNED,
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    UNIQUE KEY gallery_name (kind, name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+CREATE TABLE gallery_batch (
+    id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    input_digest CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+CREATE TABLE gallery_batch_item (
+    batch_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    image_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    PRIMARY KEY (batch_id, image_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;

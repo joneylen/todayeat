@@ -17,6 +17,9 @@ export type ModelTask = {
 type CloudApi = {
   init: (options: { env: string }) => void
   callFunction: (options: { name: string; data: Record<string, unknown> }) => Promise<{ result?: unknown }>
+  getTempFileURL?: (options: { fileList: string[] }) => Promise<{
+    fileList: Array<{fileID: string; tempFileURL: string; status: number}>
+  }>
   CDN?: (options: { type: 'filePath'; filePath: string }) => unknown
 }
 
@@ -37,6 +40,18 @@ function cloud(): CloudApi {
     cloudReady = true
   }
   return api
+}
+
+export async function galleryFileUrls(fileIds: string[]): Promise<Map<string, string>> {
+  const api = cloud()
+  if (!api.getTempFileURL) return new Map()
+  const fileList = Array.from(new Set(fileIds)).filter(id => typeof id === 'string'
+    && id.startsWith('cloud://' + cloudbaseEnvId + '.')
+    && /\/todayeat-gallery\/[0-9a-f]{64}(?:-r1)?\.(png|jpg)$/.test(id))
+  if (!fileList.length) return new Map()
+  const reply = await api.getTempFileURL({fileList})
+  return new Map(reply.fileList.filter(file => file.status === 0 && fileList.includes(file.fileID)
+    && /^https:\/\//.test(file.tempFileURL)).map(file => [file.fileID, file.tempFileURL]))
 }
 
 function readBase64(filePath: string): Promise<string> {

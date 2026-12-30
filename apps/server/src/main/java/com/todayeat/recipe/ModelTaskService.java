@@ -24,7 +24,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @ConditionalOnProperty(name = "todayeat.model.mode", havingValue = "cloudbase-task")
 class ModelTaskService {
-    static final String MODEL = "hy4-flash";
+    static final String RECOGNITION_MODEL = "hy4-flash";
+    static final String RECIPE_MODEL = "deepseek-v4.1-flash";
     private final ModelTaskRepository tasks;
     private final CookingRepository cooking;
     private final ModelQuota quota;
@@ -54,11 +55,20 @@ class ModelTaskService {
         this.appId = appId;
     }
 
+    static String modelFor(String kind) {
+        return switch (kind) {
+            case "RECOGNIZE" -> RECOGNITION_MODEL;
+            case "GENERATE", "RETRY", "REPLACE" -> RECIPE_MODEL;
+            default -> throw new IllegalArgumentException("Unknown model task kind");
+        };
+    }
+
     Map<String, Object> issue(CookingRepository.Operation op, byte[] image, List<String> items) {
         ModelTaskRepository.Task existing = tasks.byOperation(op.id());
         if (existing != null) return ticket(existing, items, remaining(op));
+        String model = modelFor(op.kind());
         byte[] digest = digest(op, image, items);
-        var permit = quota.reserve(op.user(), op.flow(), op.id(), 1, MODEL, op.deadline());
+        var permit = quota.reserve(op.user(), op.flow(), op.id(), 1, model, op.deadline());
         if (permit.inactive()) throw timeout(op);
         if (permit.blockedScope() != null) {
             throw new ApiException("USER".equals(permit.blockedScope()) ? ApiError.PERSONAL_LIMIT : ApiError.GLOBAL_LIMIT,
@@ -72,7 +82,7 @@ class ModelTaskService {
         }
         Instant now = now();
         var task = new ModelTaskRepository.Task(UUID.randomUUID(), op.id(), op.user(), op.flow(), permit.attempt(), 1,
-                op.kind(), MODEL, digest, "ISSUED", op.deadline(), null);
+                op.kind(), model, digest, "ISSUED", op.deadline(), null);
         try {
             tasks.insert(task, now);
         } catch (org.springframework.dao.DuplicateKeyException duplicate) {
@@ -114,9 +124,11 @@ class ModelTaskService {
         long expiresAt = result.path("expiresAt").isIntegralNumber() ? result.path("expiresAt").longValue() : -1;
         JsonNode output = result.path("output");
         String outputDigest = ModelTaskSigner.outputDigest(json, output);
+        String expectedModel = modelFor(task.kind());
         String expected = ModelTaskSigner.result(secret, task.id().toString(), op.id().toString(), task.kind(),
                 task.model(), HexFormat.of().formatHex(task.digest()), outputDigest, failure, task.expires().toEpochMilli());
-        if (!ModelTaskSigner.same(signature, expected) || !task.kind().equals(kind) || !MODEL.equals(model)
+        if (!ModelTaskSigner.same(signature, expected) || !task.kind().equals(kind)
+                || !expectedModel.equals(task.model()) || !expectedModel.equals(model)
                 || !HexFormat.of().formatHex(task.digest()).equals(inputDigest)
                 || expiresAt != task.expires().toEpochMilli()
                 || !task.id().toString().equals(text(result, "taskId"))

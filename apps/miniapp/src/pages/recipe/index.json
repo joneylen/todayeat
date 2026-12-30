@@ -1,1 +1,5 @@
-{"navigationBarTitleText":"菜谱"}
+{
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "今日菜谱",
+  "backgroundColor": "#f7f3e9"
+}

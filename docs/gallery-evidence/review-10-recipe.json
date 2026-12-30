@@ -1,0 +1,15 @@
+[
+  {
+    "id": 1,
+    "key": "ec31a972844df06c9f0bbc50e0aca55fae200c6ff6ab6ca92a35a5bee4d45422",
+    "kind": "RECIPE",
+    "name": "麻婆豆腐",
+    "state": "REVIEW",
+    "fileId": "cloud://todayeat-dev-d8goa4p68ec12693a.746f-todayeat-dev-d8goa4p68ec12693a-1586954990/todayeat-gallery/ec31a972844df06c9f0bbc50e0aca55fae200c6ff6ab6ca92a35a5bee4d45422.jpg",
+    "requestId": "9a44d305-2ed7-4b5f-8b05-ac5863b6697e",
+    "elapsedMs": 15002,
+    "width": 1024,
+    "height": 1024,
+    "sha256": "ceceb3d9e8de88a79401b72886e3a7d335bf74bccfda7e4ec304e1afcc9e9ffa"
+  }
+]

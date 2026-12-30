@@ -120,7 +120,7 @@ try {
             docker.exe desktop start --timeout 120
             if ($LASTEXITCODE -ne 0) { throw 'Docker Desktop could not start.' }
         }
-        docker.exe --context desktop-linux compose -f $compose up -d --no-recreate --wait --wait-timeout 120
+        docker.exe --context desktop-linux compose -f $compose up -d --no-recreate --wait --wait-timeout 120 server mysql redis node
         if ($LASTEXITCODE -ne 0) { throw 'The local Docker services did not become healthy.' }
 
         $addresses = @(Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -or $LanAddress } |

@@ -157,3 +157,10 @@ API-008 的三类客户端事件统一由服务端赋 reason 为空串，落库�
 | --- | --- | --- |
 | 上传兼容与限制 | 真机验证 JPEG／PNG、8 MiB、1600 万像素，覆盖支持格式、限制边界和超限提示。 | 09 验收用例定义，真机验收时执行 |
 | 端到端安全余量 | 以 1500 毫秒试测，覆盖传输、交付确认和渲染，检查确认丢包及迟到响应。按实测在 09 验收中确定余量。 | 09 验收定值 |
+
+### API-010 至 API-013 一期图库（REQ-007）
+
+- API-010 `POST /api/v1/gallery/lookup` 提交 `kind`（`INGREDIENT`、`RECIPE`）和 `names`（最多 60 项），返回命中 `items`，单项包含查询 `name` 和持久 `fileId`。仅查已发布记录，无副作用：食材先经既有 `ingredient_alias` 归一为规范名（如生抽、老抽→酱油），再在对应 `kind` 下匹配主名或 `gallery_image_name` 别名；名称按 NFC 规范化并限长 64。
+- API-011 `PUT /api/v1/gallery/batches/{batchId}` 提交 `items`（每项 `kind`、`name`，最多 60 组），`GET` 读取批次逐项状态。相同 UUID 同内容可重放，内容变化返回 409；提交主名不得与同类别其他图的别名冲突。
+- API-012 `POST /api/v1/gallery/jobs/{key}/{action}`。动作 `ticket` 对排队项签发短时执行票，`receipt` 接收云端签名回执，`approve` 或 `reject` 仅处理待复核项。`GET` 批次可获得进度及候选 ID。API-011/012 需要独立的运维账号和运维密钥。停用或鉴权失败返回 403，前置状态不符返回 409，参数不符返回 400。
+- API-013 `PUT /api/v1/gallery/images/{key}/names` 提交 `{"names":["别名1","别名2"]}` 设置该图别名列表（替换语义，NFC 规范化、限长 64、去重；与主名相同项忽略），返回 `{key,kind,name,aliases}`；`GET /api/v1/gallery/images/{key}/names` 读取相同结构。仅能为已存在的 `gallery_image` 设置，不存在返回 404；与另一张图主名或别名冲突返回 409；不会创建图库任务、改变状态或触发生图。需要独立运维账号与 `X-Gallery-Operator-Key`，普通会话或缺少有效运维密钥返回 403。

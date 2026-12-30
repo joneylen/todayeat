@@ -18,11 +18,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static com.todayeat.common.BinaryValues.uuid;
 
 @Service
 public class ModelQuota {
+    private static final Logger LOG = LoggerFactory.getLogger(ModelQuota.class);
     private static final byte[] GLOBAL = new byte[16];
     private static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
     private final JdbcTemplate jdbc;
@@ -31,12 +34,14 @@ public class ModelQuota {
     private final JsonMapper json;
     private final int localUserLimit;
     private final int localGlobalLimit;
+    private final boolean enforcementEnabled;
     private final LocalUserQuotaOverride override;
 
     ModelQuota(JdbcTemplate jdbc, TransactionTemplate tx, Clock clock, JsonMapper json,
                LocalUserQuotaOverride override,
                @Value("${todayeat.model.bootstrap-user-limit:0}") int localUserLimit,
-               @Value("${todayeat.model.bootstrap-global-limit:0}") int localGlobalLimit) {
+               @Value("${todayeat.model.bootstrap-global-limit:0}") int localGlobalLimit,
+               @Value("${todayeat.model.quota-enforcement-enabled:true}") boolean enforcementEnabled) {
         this.jdbc = jdbc;
         this.tx = new TransactionTemplate(java.util.Objects.requireNonNull(tx.getTransactionManager()));
         this.tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -45,6 +50,10 @@ public class ModelQuota {
         this.override = override;
         this.localUserLimit = localUserLimit;
         this.localGlobalLimit = localGlobalLimit;
+        this.enforcementEnabled = enforcementEnabled;
+        if (!enforcementEnabled) {
+            LOG.warn("Model quota enforcement disabled; usage accounting remains active");
+        }
     }
 
     public record Permit(UUID user, UUID flow, UUID operation, UUID attempt, LocalDate day, int epoch,
@@ -193,8 +202,15 @@ public class ModelQuota {
                 """, scope, sequence == 1 ? "USER_CALL" : "INTERNAL_RETRY", utc(clock.instant()), uuid(attempt));
     }
 
-    private record Bucket(int limit, int reserved, int sent) {
+    record Bucket(int limit, int reserved, int sent) {
         boolean full() { return (long) reserved + sent >= limit; }
+    }
+
+    String blockedScope(Bucket userBucket, Bucket globalBucket, UUID user, LocalDate day) {
+        if (!enforcementEnabled) return null;
+        if (userBucket.full() && !override.bypassesPersonalLimit(user, day)) return "USER";
+        if (globalBucket.full()) return "GLOBAL";
+        return null;
     }
 
     private List<Bucket> buckets(LocalDate day, UUID user) {
@@ -226,12 +242,17 @@ public class ModelQuota {
 
     private String reserveBuckets(LocalDate day, UUID user) {
         var buckets = buckets(day, user);
+        if (!enforcementEnabled) {
+            // 测试阶段关闭拦截：仍维护预扣与统计，只是不再因个人/全局额度或冻结门禁拒绝。
+            adjustPair(day, user, 1, 0);
+            return null;
+        }
         var frozen = jdbc.queryForList("""
                 SELECT user_id FROM model_attempt WHERE bucket_day=? AND state='UNKNOWN' LIMIT 1
                 """, byte[].class, day);
         if (!frozen.isEmpty()) throw ApiError.SERVICE_UNAVAILABLE.exception();
-        if (buckets.getFirst().full() && !override.bypassesPersonalLimit(user, day)) return "USER";
-        if (buckets.getLast().full()) return "GLOBAL";
+        String scope = blockedScope(buckets.getFirst(), buckets.getLast(), user, day);
+        if (scope != null) return scope;
         adjustPair(day, user, 1, 0);
         return null;
     }

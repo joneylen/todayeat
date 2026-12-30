@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Bean;
 @ConfigurationPropertiesScan
 public class TodayeatApplication {
     public static void main(String[] args) {
-        if (args.length > 0 && ("migrate".equals(args[0]) || "seed".equals(args[0]))) {
+        if (args.length > 0 && ("migrate".equals(args[0]) || "seed".equals(args[0]) || "seed-gallery".equals(args[0]))) {
             com.todayeat.database.DatabaseCommand.run(args);
             return;
         }

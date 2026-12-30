@@ -17,7 +17,9 @@ final class SchemaMigration {
             new Migration("002-ingredient", "acf9ee642ce90d234c523d4e7914011e95800fdae27152386e48bd4378313eda"),
             new Migration("003-upload", "21fa23ba87c3cbe5d1af9216f04a4ffeb3ee865bbd430337e3e4160dc66ec13d"),
             new Migration("004-cooking", "2021c60eee0072bad89691873cb8c80f29f15b4efaff991f63e090228e06822a"),
-            new Migration("005-model-task", "9c790ad320259961772bf02f0fd88d086bfb6606fa35242695f197be08f10a4b"));
+            new Migration("005-model-task", "9c790ad320259961772bf02f0fd88d086bfb6606fa35242695f197be08f10a4b"),
+            new Migration("006-gallery", "6d342ded853fcf4d1800b73d4870352780fbc0837a7ff57dff20e6f58352de38"),
+            new Migration("007-gallery-alias", "6c86d3b7c6a01aa455021476bf179f12459211229ab2265b0baa999018998bc7"));
     private static final Pattern CREATE_TABLE = Pattern.compile("^CREATE TABLE ([a-z][a-z0-9_]*) \\(");
     private static final String PROBE = "todayeat_schema_verify";
     private static final String LOCK = "CONCAT('todayeat:', MD5(DATABASE()))";

@@ -1,8 +1,17 @@
 const crypto = require('node:crypto')
 
-const MODEL = 'hy4-flash'
+const MODELS = Object.freeze({
+  RECOGNIZE: 'hy4-flash',
+  GENERATE: 'deepseek-v4.1-flash',
+  RETRY: 'deepseek-v4.1-flash',
+  REPLACE: 'deepseek-v4.1-flash'
+})
 const APP_ID = 'wx3d07daa33a436854'
-const KINDS = new Set(['RECOGNIZE', 'GENERATE', 'RETRY', 'REPLACE'])
+const KINDS = new Set(Object.keys(MODELS))
+
+function modelFor(kind) {
+  return Object.prototype.hasOwnProperty.call(MODELS, kind) ? MODELS[kind] : null
+}
 
 function hmac(secret, canonical) {
   return crypto.createHmac('sha256', secret).update(canonical, 'utf8').digest('hex')
@@ -31,7 +40,7 @@ function resultCanonical(result) {
 
 function verifyTicket(secret, task, now) {
   if (!task || typeof task !== 'object') return 'INVALID_TASK'
-  if (!KINDS.has(task.kind) || task.model !== MODEL || task.appId !== APP_ID) return 'INVALID_TASK'
+  if (!KINDS.has(task.kind) || task.model !== modelFor(task.kind) || task.appId !== APP_ID) return 'INVALID_TASK'
   if (!Number.isFinite(task.expiresAt) || now >= task.expiresAt) return 'TIMEOUT'
   const expected = hmac(secret, ticketCanonical(task))
   return same(task.signature, expected) ? '' : 'BAD_SIGNATURE'
@@ -104,6 +113,6 @@ function signResult(secret, task, output, failure) {
 }
 
 module.exports = {
-  MODEL, APP_ID, hmac, sha256Hex, same, verifyTicket, recognitionPrompt, recipePrompt,
+  MODELS, APP_ID, modelFor, hmac, sha256Hex, same, verifyTicket, recognitionPrompt, recipePrompt,
   extractJson, readModelText, itemsDigest, signResult, ticketCanonical, resultCanonical, canonical
 }

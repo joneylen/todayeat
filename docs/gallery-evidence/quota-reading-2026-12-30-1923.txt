@@ -1,0 +1,267 @@
+msedge (pid 12188, msedge)
+  Window: id:853532 "套餐用量 | 腾讯云 CloudBase 和另外 3 个页面 - 用户配置 1 - Microsoft​ Edge" (2576x1416 @ -8,-8)
+  Visible elements: 258  Focused: none  Coordinates: window
+  Truncated: no
+  Screenshot skipped (--no-screenshot)
+
+App=msedge (pid 12188)
+Window: "套餐用量 | 腾讯云 CloudBase 和另外 3 个页面 - 用户配置 1 - Microsoft​ Edge", App: msedge.
+
+0 窗口 套餐用量 | 腾讯云 CloudBase 和另外 3 个页面 - 用户配置 1 - Microsoft​ Edge
+	1 窗格 (disabled)
+	2 区域 套餐用量 | 腾讯云 CloudBase - Microsoft Edge
+		3 区域
+			4 区域
+				5 区域
+					6 按钮 最小化
+					7 按钮 还原
+					8 按钮 关闭
+				9 区域
+					10 区域
+						11 工具栏 应用栏
+							12 按钮 返回
+							13 按钮 刷新
+							14 组
+								15 按钮 查看站点信息, Secondary Actions: Expand
+								16 编辑 地址和搜索栏, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/env/package-usage/resource, Secondary Actions: SetValue, Expand
+								17 区域
+									18 按钮 翻译, Secondary Actions: Expand
+								19 区域
+									20 按钮 将此页面添加到收藏夹(Ctrl+D), Secondary Actions: Expand
+							21 组
+								22 图像 搜索图标, Secondary Actions: Expand
+								23 编辑 搜索框, Secondary Actions: SetValue, Expand
+							24 区域
+								25 按钮 收藏夹
+							26 按钮 用户配置 1 个人资料，请登录, Secondary Actions: Expand
+							27 按钮 设置及其他 (Alt+F)
+						28 工具栏 收藏夹栏
+							29 工具栏 保存的选项卡组
+								30 按钮 标签页组, Secondary Actions: Expand
+							31 分隔符 分隔符
+							32 书签按钮 Hugging Face——构建未来的AI社区。
+							33 书签按钮 网易邮箱移动适配版
+							34 书签按钮 GitHub
+							35 书签按钮 Chatbot Arena + | OpenLM.ai
+							36 书签按钮 美国接码平台 · 美国实卡接码
+							37 书签按钮 (147封未读) 网易邮箱6.0版
+							38 书签按钮 概览 | 腾讯云 CloudBase
+							39 书签文件夹按钮 Agent 页面
+							40 书签文件夹按钮 VPN订阅
+					41 区域
+						42 区域
+						43 区域
+							44 区域
+							45 文档 套餐用量 | 腾讯云 CloudBase, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/env/package-usage/resource, Secondary Actions: SetValue, Scroll
+								46 组
+									47 组 root
+										48 章节标题
+											49 链接 云开发平台, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/select-env, Secondary Actions: SetValue
+												50 图形 云开发平台
+											51 组
+												52 按钮 todayeat-dev 个人版
+													53 图形 control-platform
+													54 图形 unfold-more
+											55 按钮 接入 AI 工具
+											56 文本 关于开源组件 sax@2.0.0 不兼容导致部分 Node.js 16 云函数执行异常的公告
+											57 按钮 处理指引
+												58 链接 处理指引, Value: https://cnb.cool/tencent/cloud/cloudbase/community/-/issues/1989, Secondary Actions: SetValue
+											59 按钮 close
+												60 图形 close
+											61 图形 search
+											62 编辑 请输入关键词搜索功能、文档或向 Agent 下达指令, Secondary Actions: SetValue
+											63 组
+												64 文本 /
+											65 按钮 5 个事项
+												66 图形 notification
+											67 按钮
+												68 图形
+											69 链接, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/helper/copilot, Secondary Actions: SetValue
+											70 组
+												71 图形 area
+												72 文本 中文
+												73 图形 chevron-down
+											74 按钮
+										75 导航
+											76 组
+											77 列表
+												78 列表项目 概览
+													79 链接 icon 概览, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/overview, Secondary Actions: SetValue
+														80 图形 icon
+												81 列表项目 集成与模板
+													82 链接 icon 集成与模板, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/integration-center/market, Secondary Actions: SetValue
+														83 图形 icon
+												84 列表项目 AgentBeta
+													85 链接 icon Agent Beta, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/helper/copilot, Secondary Actions: SetValue
+														86 图形 icon
+												87 分隔符
+												88 列表项目 文档型数据库
+													89 链接 icon 文档型数据库, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/db/doc/collection/, Secondary Actions: SetValue
+														90 图形 icon
+												91 列表项目 云函数 / 托管
+													92 链接 icon 云函数 / 托管, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/cloud-function/overview, Secondary Actions: SetValue
+														93 图形 icon
+												94 列表项目 云存储
+													95 链接 icon 云存储, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/storage, Secondary Actions: SetValue
+														96 图形 icon
+												97 列表项目 AI
+													98 链接 icon AI, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/ai, Secondary Actions: SetValue
+														99 图形 icon
+												100 列表项目 静态网站托管
+													101 链接 icon 静态网站托管, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/static-hosting, Secondary Actions: SetValue
+														102 图形 icon
+												103 列表项目 微搭低代码
+													104 链接 icon 微搭低代码, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/lowcode/apps, Secondary Actions: SetValue
+														105 图形 icon
+												106 分隔符
+												107 列表项目 身份认证
+													108 链接 icon 身份认证, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/identity/user-management, Secondary Actions: SetValue
+														109 图形 icon
+												110 列表项目 HTTP 网关
+													111 链接 icon HTTP 网关, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/env/http-access, Secondary Actions: SetValue
+														112 图形 icon
+												113 分隔符
+												114 列表项目 日志监控
+													115 链接 icon 日志监控, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/devops/log, Secondary Actions: SetValue
+														116 图形 icon
+												117 列表项目 扩展功能
+													118 链接 icon 扩展功能, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/apis, Secondary Actions: SetValue
+														119 图形 icon
+												120 列表项目 套餐用量
+													121 链接 icon 套餐用量, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/env/package-usage, Secondary Actions: SetValue
+														122 图形 icon
+												123 分隔符
+												124 列表项目 环境管理
+													125 链接 icon 环境管理, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/env/qps-limit, Secondary Actions: SetValue
+														126 图形 icon
+												127 列表项目
+													128 链接 icon, Secondary Actions: SetValue
+														129 图形 icon
+										130 主要
+											131 标题 套餐用量
+											132 列表
+												133 列表项目 基本信息
+													134 链接 基本信息, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/env/package-usage/basic, Secondary Actions: SetValue
+												135 列表项目 用量明细
+													136 链接 用量明细, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/env/package-usage/detail, Secondary Actions: SetValue
+												137 列表项目 资源包管理
+													138 链接 资源包管理, Value: https://tcb.cloud.tencent.com/dev?envId=todayeat-dev-d8goa4p68ec12693a#/env/package-usage/resource, Secondary Actions: SetValue
+											139 链接 价格文档, Value: https://cloud.tencent.com/document/product/876/127357, Secondary Actions: SetValue
+												140 图形 help-circle
+											141 链接 账单明细, Value: https://console.cloud.tencent.com/expense/transactions, Secondary Actions: SetValue
+												142 图形 money-circle
+											143 链接 发票管理, Value: https://console.cloud.tencent.com/expense/invoice, Secondary Actions: SetValue
+												144 图形 root-list
+											145 链接 订单记录, Value: https://console.cloud.tencent.com/expense/deal, Secondary Actions: SetValue
+												146 图形 view-module
+											147 标题 资源包列表
+											148 按钮 购买资源包
+											149 按钮 兑换资源包
+											150 按钮 刷新
+												151 图形 refresh
+											152 组
+												153 复选框 只查看可使用资源包, Value: on, Secondary Actions: SetValue, Toggle
+												154 文本 只查看可使用资源包
+											155 表格
+												156 行
+													157 列标题 ID
+													158 列标题 来源
+													159 列标题 类型
+													160 列标题 状态
+													161 列标题 规格
+													162 列标题 用量
+													163 列标题 生效时间
+													164 列标题 到期时间
+													165 列标题 操作
+											166 表格
+												167 行
+													168 项 pkg-umvb4w1l-ai-inspire-free
+													169 项 系统下发
+													170 项 AI Token 数量
+													171 项 使用中
+													172 项 Token用量：1000000000 个
+													173 项 Token用量：164120 个
+													174 项 2026-12-29 14:28:26
+													175 项 2027-06-29 14:28:26
+													176 项 申请退款
+														177 按钮 (disabled) 申请退款
+												178 行
+													179 项 pkg-xmv0jf08-ai-inspire-free
+													180 项 系统下发
+													181 项 混元生图
+													182 项 使用中
+													183 项 生图个数：100000 张
+													184 项 生图个数：45 张
+													185 项 2026-12-29 14:28:26
+													186 项 2027-06-29 14:28:26
+													187 项 申请退款
+														188 按钮 (disabled) 申请退款
+											189 文本 共
+											190 文本 2
+											191 文本 条
+											192 组
+												193 文本 10
+												194 图形 chevron-down
+											195 文本 条 / 页
+											196 图形 firstpage
+											197 图形 arrowleft
+											198 编辑, Value: 1, Secondary Actions: SetValue
+											199 文本 / 1 页
+											200 图形 arrowright
+											201 图形 lastpage
+											202 标题 大促资源包列表
+											203 按钮 购买大促资源包
+											204 按钮 刷新
+												205 图形 refresh
+											206 表格
+												207 行
+													208 列标题 ID
+													209 列标题 类型
+													210 列标题 规格
+													211 列标题 生效时间
+													212 列标题 到期时间
+													213 列标题 操作
+											214 表格
+												215 行
+													216 项 暂无数据
+														217 图形 file
+									218 组 tea-message-root
+						219 区域
+					220 选项卡 标签页栏
+						221 按钮 搜索标签页, Secondary Actions: Expand
+						222 区域 view_25
+							223 选项卡
+								224 选项卡项目 nano banana官网 - 搜索 - 已丢弃 - 内存使用量 - 59.7 MB, Secondary Actions: Select
+									225 按钮 关闭标签页
+								226 选项卡项目 菜谱小程序设计 - Google Gemini - 内存使用量 - 329 MB, Secondary Actions: Select
+									227 按钮 关闭标签页
+								228 选项卡项目 套餐用量 | 腾讯云 CloudBase - 内存使用量 - 556 MB, Secondary Actions: Select
+									229 按钮 关闭标签页
+								230 选项卡项目 概述 | 腾讯云开发 CloudBase - AI 原生后端一体化平台 - 内存使用量 - 74.7 MB, Secondary Actions: Select
+									231 按钮 关闭标签页
+								232 区域
+									233 区域
+										234 区域
+									235 区域
+							236 区域
+						237 按钮 新建标签页
+						238 区域
+			239 区域
+		240 窗格 翻译 英语 页面?
+			241 窗格 (disabled)
+			242 警报 翻译 英语 页面?
+				243 区域
+					244 区域
+						245 区域
+							246 标题 翻译 英语 页面?
+						247 按钮 关闭
+						248 区域
+							249 区域
+								250 区域
+									251 文本
+									252 文本 翻译为
+									253 组合框 翻译为, Value: 中文（简体）, Secondary Actions: SetValue, Expand
+									254 区域
+										255 区域
+										256 按钮 翻译
+										257 按钮 更多, Secondary Actions: Expand

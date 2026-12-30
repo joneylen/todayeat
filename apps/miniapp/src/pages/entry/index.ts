@@ -33,6 +33,8 @@ function loadEntrySession(): EntrySession {
 
 Page({
   data: {
+    navTop: 20,
+    navHeight: 44,
     status: 'loading' as import('../../state/session').EntryStatus,
     title: '正在登录',
     description: '',
@@ -47,6 +49,10 @@ Page({
   },
 
   onLoad() {
+    const capsule = typeof wx === 'undefined' ? undefined : wx.getMenuButtonBoundingClientRect?.()
+    if (capsule?.height && capsule.top >= 8) {
+      this.setData({ navTop: capsule.top - 8, navHeight: capsule.height + 16 })
+    }
     return this.signIn()
   },
 

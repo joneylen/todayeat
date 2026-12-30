@@ -36,3 +36,4 @@ todayeat:
     internal-allowlist-path: ${TODAYEAT_INTERNAL_ALLOWLIST_PATH:}
   model:
     quota-override-path: ${TODAYEAT_QUOTA_OVERRIDE_PATH:}
+    quota-enforcement-enabled: ${TODAYEAT_MODEL_QUOTA_ENFORCEMENT_ENABLED:true}

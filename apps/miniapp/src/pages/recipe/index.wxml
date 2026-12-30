@@ -1,19 +1,43 @@
 <view class="screen">
-  <view wx:if="{{busy}}" class="status">{{busy}}</view>
-  <view wx:if="{{message}}" class="status">{{message}}</view>
-  <block wx:if="{{recipe}}">
-    <view class="title">{{recipe.name}}</view>
-    <view class="section">配料</view>
-    <view wx:for="{{recipe.ingredients}}" wx:key="key" class="line">
-      <text>{{item.name}}</text><text>{{item.amount}}{{item.bring ? ' · 需自备' : ''}}</text>
-    </view>
-    <view class="section">步骤</view>
-    <view wx:for="{{recipe.steps}}" wx:key="index" class="step">{{index + 1}}. {{item.text}}</view>
-    <button wx:if="{{checking}}" bindtap="check" disabled="{{!!busy}}">核对上次结果</button>
-    <block wx:else>
-      <button bindtap="replace" disabled="{{!!busy || limited}}">换一道</button>
-      <button bindtap="edit" disabled="{{!!busy}}">改食材</button>
-      <button bindtap="save" disabled="{{!!busy || saved}}" type="primary">{{saved ? '已保存' : '保存菜谱'}}</button>
+  <view class="nav" style="padding-top: {{navTop}}px; height: {{navHeight}}px;">
+    <button class="back" bindtap="edit" disabled="{{!!busy || checking}}" aria-label="返回修改食材"><view class="chevron"></view></button>
+    <text>今日菜谱</text>
+  </view>
+
+  <view class="content {{recipe ? 'with-footer' : ''}}">
+    <view wx:if="{{busy}}" class="status">{{busy}}</view>
+    <view wx:if="{{message}}" class="status">{{message}}</view>
+
+    <block wx:if="{{recipe}}">
+      <view wx:if="{{dishImage}}" class="dish-placeholder" aria-role="img" aria-label="{{recipe.name}}，AI 生成示意图">
+        <image class="dish-image" mode="aspectFill" src="{{dishImage}}" data-url="{{dishImage}}" binderror="dishImageError" />
+      </view>
+      <view wx:else class="dish-placeholder" aria-role="img" aria-label="暂无成品图，餐盘占位">
+        <view class="napkin"></view>
+        <view class="plate"></view>
+      </view>
+      <view class="title">{{recipe.name}}</view>
+
+      <view class="card">
+        <view class="section">配料<view class="dot"></view></view>
+        <view wx:if="{{ingredients}}" class="line">{{ingredients}}</view>
+        <view wx:if="{{pantry}}" class="line pantry">需自备：{{pantry}}</view>
+      </view>
+
+      <view class="card">
+        <view class="section">烹饪步骤<view class="dot"></view></view>
+        <view wx:for="{{recipe.steps}}" wx:key="index" class="step">
+          <text class="step-number">{{index + 1}}.</text><text>{{item.text}}</text>
+        </view>
+      </view>
     </block>
-  </block>
+  </view>
+
+  <view wx:if="{{recipe}}" class="footer">
+    <button wx:if="{{checking}}" class="primary check" bindtap="check" disabled="{{!!busy}}">核对上次结果</button>
+    <block wx:else>
+      <button class="secondary" bindtap="replace" disabled="{{!!busy || limited}}"><text class="swap" aria-hidden="true">⇄</text>换一道</button>
+      <button class="primary" bindtap="save" disabled="{{!!busy || saved}}"><view class="bookmark" aria-hidden="true"></view>{{saved ? '已保存' : '保存菜谱'}}</button>
+    </block>
+  </view>
 </view>

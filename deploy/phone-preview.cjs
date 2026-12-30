@@ -68,7 +68,8 @@ function createPhonePreview(host, prefix, upstream = backend) {
     const flow = match?.[1]?.toLowerCase()
     const route = match?.[2]
     const start = req.method === 'PUT' && route === 'events/UPLOAD_START'
-    const allowed = !!save && req.method === 'PUT' || start ||
+    const galleryLookup = req.method === 'POST' && req.url === '/api/v1/gallery/lookup'
+    const allowed = !!save && req.method === 'PUT' || start || galleryLookup ||
       req.method === 'PUT' && (route === 'events/LIST_SHOWN' || route === 'events/RECIPE_SHOWN') ||
       req.method === 'POST' && (route === 'image' || route === 'recognitions' || route === 'recipes' || route === 'replacements') ||
       req.method === 'GET' && recoveryRoutes.test(route) ||
@@ -83,7 +84,7 @@ function createPhonePreview(host, prefix, upstream = backend) {
       respond(res, 401, 'SESSION_EXPIRED')
       return
     }
-    if (!save && !start && !session.flows.has(flow)) {
+    if (!save && !start && !galleryLookup && !session.flows.has(flow)) {
       respond(res, 404, 'RESOURCE_UNAVAILABLE')
       return
     }

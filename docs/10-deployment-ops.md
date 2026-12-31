@@ -36,7 +36,7 @@ CI 用 Java 21、锁定 Spring Boot 补丁及 Maven Wrapper 从干净库迁移�
 | TODAYEAT_QUOTA_CONFIG_PATH、TODAYEAT_QUOTA_CONFIG_VERSION、TODAYEAT_BUDGET_SAFETY_MS | 前两项指向并校验审批发布的版本化配置。安全余量为非负整数毫秒，按 09 验收定值。 |
 | TODAYEAT_PRICE_CONFIG_PATH、TODAYEAT_PRICE_VERSION | 指向版本化计价文件，含币种、用量单位、模型及已确认的十进制单价。 |
 | TODAYEAT_CLEANUP_BATCH_SIZE、TODAYEAT_CLEANUP_INTERVAL_MS | 正整数，控制单批数量和轮询间隔。 |
-| TODAYEAT_INTERNAL_ACCESS_ENABLED、TODAYEAT_INTERNAL_ALLOWLIST_PATH | 布尔值和经批准名单的受控路径，仅用于内测环境。 |
+| TODAYEAT_INTERNAL_ACCESS_ENABLED、TODAYEAT_INTERNAL_ACCESS_OPEN、TODAYEAT_INTERNAL_ALLOWLIST_PATH | 布尔值和经批准名单的受控路径，仅用于内测环境。`TODAYEAT_INTERNAL_ACCESS_OPEN=true` 时跳过名单校验，允许全部已登录微信账户进入业务接口，仅用于体验版测试，正式发布前必须关闭。 |
 
 运维负责人在部署配置落地时，将本节配置键与 05 的类型化配置对象对齐并验证。会话 24 小时、结果 30 分钟、原图 7 天为契约常量，清理调度不得改变它们。秘密由部署密钥配置注入，不进入仓库、镜像、日志或客户端。轮换按审批、版本并行、验证、淘汰记录执行。泄露时吊销受影响凭据、切换新值、核查调用和数据范围，必要时暂停入口并由 Len 确认恢复。
 
@@ -68,6 +68,7 @@ docker compose -f deploy/docker-compose.yml ps
 - 预览包上传时自动取得局域网会话。识别原文件达到 96 KiB 时使用 `wx.cloud.CDN` 的 `filePath` 类型。云函数把微信返回的 `vweixinf.tc.qq.com` 临时地址映射到 `https://wxapp.tc.qq.com` 的同一路径，取回原始字节并校验任务摘要。云函数记录图片读取或摘要校验失败的阶段和任务 ID，排障日志不记录完整地址或图片内容。
 - 食材识别调用 `hy4-flash` 时关闭默认深度思考，使用图片和简短结构化答案。带用户身份的 CloudBase 实例使用任务的剩余时间作为模型请求超时，任务票的 30 秒总预算继续生效。SDK 连接、读取超时计为 `TIMEOUT`。日志区分模型请求、读取回答和解析 JSON 阶段，仅记录受控诊断字段。
 - CHG-034 的现行业务预览中，菜谱操作客户端上限 55 秒，服务端票据 53.5 秒。生成类云函数以票据剩余时间减 3 秒设置模型 SDK 超时和函数内计时器，预留签名、回传及确认，函数外部配置仍为 60 秒。识别仍按原预算执行并保留 500 毫秒模型回传余量。客户端直连云函数等待模型，局域网代理仅转发签票及回传等单独 HTTP 请求，维持单请求 35 秒配置。
+- CHG-041 为 `GENERATE`、`RETRY`、`REPLACE` 的 `deepseek-v4.1-flash` 请求显式设置 `thinking: { type: 'disabled' }`，减少结构化菜单输出前的推理耗时。沿用现有票据、模型超时和签名回传流程，[DeepSeek 思考模式参数](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)见模型文档。
 - 模型按任务类型区分：`RECOGNIZE` 固定 `hy4-flash`；`GENERATE`、`RETRY`、`REPLACE` 固定 `deepseek-v4.1-flash`（CloudBase 标识 `deepseek-v4.1-flash`，仓库既有评估已验证可用）。服务端签发任务票时把类别对应的模型写入 `model_task.model` 并以同一模型参与票签名和额度记录；云函数 `todayeatModel` 验票时按 `kind` 取期望模型并校验，生成请求使用校验后的模型名而非票外输入，错配返回 `INVALID_TASK`。小程序 `cloudbase-business` 同样按 `kind` 校验任务票模型（识别 `hy4-flash`；生成/重试/换一道 `deepseek-v4.1-flash`），错配在本地拒绝且不调用云函数；服务端已受理但客户端本地后续失败时主动 cancel 释放占用，避免遗留 `RUNNING` 操作导致下一次新键请求 `FLOW_CONFLICT`。服务端结果回传校验要求任务行模型、结果模型与类别映射三者一致，跨类型或错误模型返回 `INVALID_INPUT`。`model_task` 表结构不变；历史行保留原值，历史 `RECOGNIZE` 任务继续兼容，旧 `GENERATE`/`RETRY`/`REPLACE` 的 `hy4-flash` 已签发票按新映射拒绝并在原 30 秒预算内超时，重新发起即可。识别继续关闭深度思考，生成类任务沿用原有超时、摘要、签名和额度两桶逻辑。
 - 临时个人额度豁免使用 local-session 的 `quota-override.txt`，字段为 `enabled=true`、`day=YYYY-MM-DD`、`account=<服务端批准账户 UUID>`、`mode=unlimited`。仅当账户仍在准入名单且业务日匹配时跳过该账户的个人上限判定。个人桶和全局桶继续预扣并记录发送次数，全局上限保持生效。移除配置、关闭开关或业务日结束即可收回豁免。历史桶及限额保留。
 - 测试/预览阶段整体关闭额度拦截：服务端配置 `todayeat.model.quota-enforcement-enabled` 默认 `true`（也可用环境变量 `TODAYEAT_MODEL_QUOTA_ENFORCEMENT_ENABLED`）。现网现有 `todayeat-server` 通过 `deploy/.local-session/quota-enforcement.properties`（容器内 `/local/quota-enforcement.properties`）设为 `false`，由 `application-local-session.yml` 的 `spring.config.import` 加载。关闭时 `ModelQuota.reserveBuckets` 跳过个人上限、全局上限、UNKNOWN 冻结门禁和个人 override 判定，任何测试账号、任意次数都不会因额度返回 `PERSONAL_LIMIT` 或 `GLOBAL_LIMIT`；仍按原逻辑写入 `model_attempt`、`model_task`、`quota_bucket` 的预扣与发送统计，不删除表或历史数据，`model_task`/`model_attempt` 字段不变。`quota_policy` 仍保留现有 `2000-01-01` 的 20/200 策略未改。上线恢复：把该文件值改为 `true` 或删除该文件，重启现有 `todayeat-server`（或去掉环境变量覆盖）即可恢复原个人/全局限额控制；启动日志在关闭时会打印一条 `Model quota enforcement disabled; usage accounting remains active` 便于确认。
@@ -85,6 +86,18 @@ docker compose -f deploy/docker-compose.yml ps
 - 只启动容器和代理时运行 `./start-dev.cmd -ServicesOnly`。
 - 有多张符合条件的网卡时，用 `./start-dev.cmd -LanAddress 192.168.1.2` 指定与手机同网段的电脑地址。
 - 日常启动复用本地后端 JAR 和数据库，使用 `up --no-recreate` 只拉起上述四个服务并保留现有容器，不会创建 `todayeat-java`。后端代码改动仍按 §3.2 重新构建和更新服务。
+
+### 3.4 微信云托管构建模式（CHG-047）
+
+小程序独立构建：`npm run build:miniapp:cloud`（等价于 `node scripts/package-native.cjs --cloud`），默认输出 `apps/miniapp/target/cloud`，AppID 默认 `wx3d07daa33a436854`，云开发环境 `todayeat-d7ggt4eagb2b40415`，服务 `todayeat-server`，业务云开发环境继续为 `todayeat-dev-d8goa4p68ec12693a`（`todayeatModel` / `todayeatGallery`）。该模式与 `--local-preview`、`--phone-preview`、`--eval`、`--test` 及 `TODAYEAT_MINIAPP_LOCAL_SESSION` 互斥；其余模式产物与 `environment.js` 保持不变。构建包不写入任何 AppSecret 或密钥。
+
+传输约定：`wx.cloud.callContainer` 用于 JSON 接口（`config.env=todayeat-d7ggt4eagb2b40415`、header `X-WX-SERVICE: todayeat-server`、最多 15 秒的容器调用超时与原有 `TIMEOUT`/`NETWORK` 映射）。`callContainer` 不支持 `filePath` multipart 且请求体限制 100 KiB，云托管默认公网域名也不能写入小程序 `uploadFile` 合法域名，因此体验版先用 `wx.cloud.uploadFile`（`config.env=todayeat-d7ggt4eagb2b40415`）把原图传到云托管对象存储，再经 `callContainer` 向 `/flows/{flowId}/image` 提交 `{"fileId":"cloud://…"}`。本地与预览构建仍使用原来的 `wx.uploadFile` multipart。基础库最低版本设为 `2.23.0` 及以上，云托管环境须与小程序完成关联或配置资源复用。
+
+体验版登录（CHG-048）：小程序启动时自动调用 `wx.login` 获取临时码，经 `wx.cloud.callContainer` 提交到 `/api/v1/sessions`。全部 JSON 接口均携带 `/api/v1` 前缀。云托管后端按现有微信接口交换临时码，服务环境变量须配置匹配的 `TODAYEAT_WX_APP_ID` 与 `TODAYEAT_WX_APP_SECRET`，凭据仅保存在服务端。可信 openid 登录开关保持关闭。体验成员无需手动登录即可建立业务会话，仍受服务端内部准入配置约束。
+
+图片存储（CHG-054）：云托管体验环境设置 `TODAYEAT_OBJECT_CLOUD_ENV` 与 `TODAYEAT_OBJECT_BUCKET` 后，后端用小程序 `access_token` 调用微信云存储 HTTP 接口读写对象，不再依赖容器内目录，也不开启「开放接口服务」。未配置对象存储时，仍可设置 `TODAYEAT_IMAGE_DIRECTORY` 使用容器内目录；两者都未设置时上传接口返回 `503 UPLOAD_FAILED`。
+
+部署与测试人员配置的完整操作步骤见 [云托管部署与测试人员配置指南](cloudrun-deploy-guide.md)。
 
 ## 4. 发布与回滚
 

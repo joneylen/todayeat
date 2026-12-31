@@ -8,9 +8,10 @@ Page({
     dinerOptions: [1, 2, 3, 4, 5, 6], diners: 2, minDishes: 3, maxDishes: 4,
     thumbnails: {} as Record<string, string>,
     visible: false, items: [] as string[], input: '', busy: '', message: '',
-    editable: false, checking: false, limited: false
+    editable: false, checking: false, generating: false, limited: false
   },
   gallery: undefined as GalleryBinding | undefined,
+  unsubscribe: undefined as (() => void) | undefined,
 
   onLoad() {
     this.gallery = new GalleryBinding()
@@ -28,17 +29,18 @@ Page({
 
   onShow() {
     this.setData({ visible: true })
-    currentCooking()?.subscribe(() => this.refresh())
+    this.unsubscribe?.()
+    this.unsubscribe = currentCooking()?.subscribe(() => this.refresh())
     this.refresh()
   },
 
   onHide() {
     this.setData({ visible: false })
     this.gallery?.reset()
-    currentCooking()?.subscribe()
+    this.unsubscribe?.()
   },
 
-  onUnload() { this.gallery?.reset(); currentCooking()?.subscribe() },
+  onUnload() { this.gallery?.reset(); this.unsubscribe?.() },
 
   refresh() {
     const flow = currentCooking()
@@ -46,14 +48,14 @@ Page({
     if (flow.page === 'recipe') {
       this.gallery?.reset()
       this.setData({ visible: false })
-      wx.redirectTo({url: '/pages/recipe/index', fail: () => this.setData({visible: true, message: '菜谱已就绪，请再次打开。'})})
+      wx.redirectTo({url: '/pages/recipe/index', fail: () => this.setData({visible: true, message: '暂时无法打开今日菜谱，请重试。'})})
       return
     }
     this.gallery?.sync('INGREDIENT', flow.items, token, thumbnails => this.setData({thumbnails}), flow.recognitionId)
-    const minDishes = Math.min(flow.diners + 1, 6)
+    const minDishes = flow.minDishes
     this.setData({items: flow.items, diners: flow.diners, minDishes, maxDishes: minDishes + 1,
       busy: flow.busy, message: flow.message,
-      editable: flow.editable, checking: flow.checking, limited: flow.limited},
+      editable: flow.editable, checking: flow.checking, generating: flow.generating, limited: flow.limited},
     () => { if (this.data.visible && !this.data.busy) flow.shown() })
   },
 
@@ -84,7 +86,11 @@ Page({
   },
 
   recognize() { void currentCooking()?.recognize() },
-  generate() { void currentCooking()?.generate() },
+  generate() {
+    const flow = currentCooking()
+    if (flow?.page === 'recipe') this.refresh()
+    else void flow?.generate()
+  },
   check() { void currentCooking()?.check() },
   back() { wx.navigateBack() },
   reselect() { returnToEntry('请重新选择食材图片。') }

@@ -103,19 +103,56 @@ test('all recipe modes request ordered actions with concrete cooking details', (
     assert.match(prompt, /实际操作顺序写 3–5 步/)
     assert.match(prompt, /"action":"BEAT","ingredientKeys":\["egg"\]/)
     assert.match(prompt, /"heat":"MEDIUM","seconds":45,"until":"SET"/)
-    assert.match(prompt, /所有配料都要在步骤中至少引用一次/)
+    assert.match(prompt, /所有配料至少引用一次/)
+    assert.match(prompt, /步骤禁止 text、说明和 method 字段/)
+    assert.match(prompt, /白名单以外一律标 MAIN，包括清单中的预制酱料/)
   }
 })
 
-test('common dish candidates require the classic mains and exclude the current table on replacement', () => {
+test('complete home-style matches stay first and replacement excludes the current table', () => {
   const menu = task.recipePrompt({items: ['西红柿', '鸡蛋', '尖椒'], mode: 'MENU'})
-  assert.match(menu, /符合清单的优先候选：番茄炒蛋（番茄、鸡蛋）、番茄蛋花汤（番茄、鸡蛋）、虎皮尖椒/)
+  assert.match(menu, /符合清单的优先候选：番茄炒蛋（西红柿、鸡蛋）、番茄蛋花汤（西红柿、鸡蛋）、虎皮尖椒/)
   assert.match(menu, /候选不足才用自由搭配补足道数/)
-  assert.doesNotMatch(task.recipePrompt({items: ['西红柿', '尖椒'], mode: 'MENU'}), /番茄炒蛋（番茄、鸡蛋）/)
+  const cabbageMenu = task.recipePrompt({items: ['卷心菜', '生菜', '油醋汁'], mode: 'MENU'})
+  assert.match(cabbageMenu, /清炒包菜（卷心菜）/)
   const reselect = task.recipePrompt({items: ['西红柿', '鸡蛋', '尖椒'], mode: 'REPLACE',
     replaceDish: {name: '番茄蛋花汤'}, otherDishNames: ['番茄炒蛋']})
   assert.match(reselect, /符合清单的优先候选：虎皮尖椒/)
+  assert.doesNotMatch(reselect, /番茄炒蛋（|番茄蛋花汤（/)
   const mixed = {dishes: ['西红柿炒尖椒', '虎皮尖椒', '番茄炒蛋', '青椒炒米饭'].map(name => ({name}))}
   assert.deepEqual(task.prioritizeCommonDishes(mixed, ['西红柿', '鸡蛋', '尖椒']).dishes.map(dish => dish.name),
     ['虎皮尖椒', '番茄炒蛋', '西红柿炒尖椒', '青椒炒米饭'])
+})
+
+test('menu and single replacement can suggest a familiar dish with one main to bring', () => {
+  for (const mode of ['MENU', 'MENU_REFRESH', 'REPLACE']) {
+    const prompt = task.recipePrompt({items: ['鸡蛋'], mode})
+    assert.match(prompt, /符合清单的优先候选：蒸水蛋（鸡蛋）、炒鸡蛋（鸡蛋）。.*只缺一种主料的家常备选：番茄炒蛋（已有鸡蛋；需自备番茄）/)
+    assert.match(prompt, /至少 1 种来自最终清单。确需补齐家常菜时可补 1 种常见主料，在 ingredients 中写明用量、role="MAIN" 和 "bring":true/)
+  }
+  assert.match(task.recipePrompt({items: ['西红柿'], mode: 'MENU'}), /番茄炒蛋（已有西红柿；需自备鸡蛋）/)
+  assert.doesNotMatch(task.recipePrompt({items: ['尖椒'], mode: 'MENU'}), /番茄炒蛋/)
+  assert.doesNotMatch(task.recipePrompt(['鸡蛋']), /番茄炒蛋|需自备番茄/)
+  const replacement = task.recipePrompt({items: ['鸡蛋'], mode: 'REPLACE',
+    replaceDish: {name: '番茄炒蛋'}, otherDishNames: ['番茄蛋花汤']})
+  assert.doesNotMatch(replacement, /番茄炒蛋（|番茄蛋花汤（/)
+})
+
+test('menu and replacement prompts spread mains across the table and favor soup when suitable', () => {
+  const items = ['鸡蛋', '米饭', '卷心菜', '生菜', '冬瓜', '虾仁']
+  for (const mode of ['MENU', 'MENU_REFRESH', 'REPLACE']) {
+    const prompt = task.recipePrompt({ items, diners: 2, minDishes: 3, maxDishes: 4, mode,
+      replaceDish: { name: '炒鸡蛋' }, otherDishNames: ['鸡蛋炒饭', '冬瓜虾仁汤'] })
+    assert.match(prompt, /尽量让每种主料只出现在一道菜里/)
+    assert.match(prompt, /菜、主食和汤一起计算，食材别名按同一种算，白名单基础调味料可以共用/)
+    assert.match(prompt, /主料相同的候选优先只选一道/)
+    if (mode === 'REPLACE') {
+      assert.match(prompt, /桌上其它菜：鸡蛋炒饭、冬瓜虾仁汤/)
+      assert.match(prompt, /其余菜已有汤时优先换一道非汤菜，尚无汤且食材适合时优先选一道家常汤/)
+    } else {
+      assert.match(prompt, /本餐必须生成 3 到 4 道菜/)
+      assert.match(prompt, /食材适合时，搭配一道家常汤，汤占一道名额/)
+      assert.match(prompt, /食材有限时优先取道数下限/)
+    }
+  }
 })

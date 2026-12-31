@@ -37,7 +37,19 @@ class SessionService {
     record IssuedSession(String token, Instant expiresAt) {}
 
     IssuedSession login(String code) {
-        UUID account = accounts.resolve(weChat.exchange(code));
+        return issue(accounts.resolve(weChat.exchange(code)));
+    }
+
+    // Cloud run trusted openid: only reachable when explicitly enabled and only for requests carrying
+    // WeChat-injected headers; ordinary logins still exchange the code through WeChatClient.
+    IssuedSession loginWithOpenid(String openid) {
+        if (openid == null || openid.isBlank() || openid.length() > 128) {
+            throw ApiError.LOGIN_CODE_INVALID.exception();
+        }
+        return issue(accounts.resolve(openid.strip()));
+    }
+
+    private IssuedSession issue(UUID account) {
         access.requireApproved(account);
         byte[] secret = new byte[32];
         random.nextBytes(secret);

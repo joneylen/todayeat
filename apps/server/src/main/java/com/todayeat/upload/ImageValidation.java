@@ -26,13 +26,20 @@ final class ImageValidation {
         }
         String mime = part.getContentType();
         String name = part.getOriginalFilename();
-        String format = format(name, mime);
         byte[] original;
         try {
             original = part.getBytes();
         } catch (IOException failure) {
             throw ApiError.UPLOAD_FAILED.exception();
         }
+        return validateBytes(name, mime, original);
+    }
+
+    static ValidImage validateBytes(String name, String mime, byte[] original) {
+        if (original.length > MAX_BYTES) {
+            throw ApiError.IMAGE_TOO_LARGE.exception();
+        }
+        String format = format(name, mime);
         return new ValidImage(mime, BinaryValues.sha256(original), encode(decode(original, format), format));
     }
 

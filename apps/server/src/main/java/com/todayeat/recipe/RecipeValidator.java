@@ -2,6 +2,7 @@ package com.todayeat.recipe;
 
 import com.todayeat.common.ApiError;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -122,13 +123,14 @@ class RecipeValidator {
             }
             if (raw.has("bring") && !raw.path("bring").isBoolean()) throw new Invalid("SCHEMA");
             boolean requestedBring = raw.path("bring").isBoolean() && raw.path("bring").booleanValue();
-            boolean main = role.equals("MAIN");
             boolean availableItem = available.contains(canonical);
-            if (main) {
+            Alias alias = aliases.get(ingredient);
+            boolean approvedSeasoning = alias != null && alias.approved();
+            if (menuDish && availableItem && role.equals("SEASONING") && !approvedSeasoning) role = "MAIN";
+            if (role.equals("MAIN")) {
                 mains++;
                 if (!availableItem && !(menuDish && requestedBring)) throw new Invalid("ELIGIBILITY");
-            } else if (!role.equals("SEASONING")
-                    || !aliases.containsKey(ingredient) || !aliases.get(ingredient).approved()) {
+            } else if (!role.equals("SEASONING") || !approvedSeasoning) {
                 throw new Invalid("ELIGIBILITY");
             }
             boolean bring = !availableItem;
@@ -168,11 +170,25 @@ class RecipeValidator {
                     List.copyOf(keys)));
         }
         if (!used.equals(ingredients.keySet())) throw new Invalid("STEP_CLOSURE");
-        for (Alias alias : aliases.values()) {
-            if (name.contains(alias.match()) && !names.contains(alias.canonical())) throw new Invalid("TEXT_REFERENCE");
-        }
+        validateNameReferences(name, names, aliases);
         List<String> pantry = ingredients.values().stream().filter(Ingredient::bring).map(Ingredient::name).toList();
         return new Recipe(dishId, name, List.copyOf(ingredients.values()), List.copyOf(steps), primaryMethod, pantry);
+    }
+
+    private static void validateNameReferences(String name, Set<String> ingredients, Map<String, Alias> aliases) {
+        var listedNames = new HashSet<>(ingredients);
+        for (Alias alias : aliases.values()) {
+            if (ingredients.contains(alias.canonical())) listedNames.add(alias.match());
+        }
+        String remaining = name;
+        for (String listed : listedNames.stream().sorted(Comparator.comparingInt(String::length).reversed()).toList()) {
+            remaining = remaining.replace(listed, " ");
+        }
+        for (Alias alias : aliases.values()) {
+            if (!ingredients.contains(alias.canonical()) && remaining.contains(alias.match())) {
+                throw new Invalid("TEXT_REFERENCE");
+            }
+        }
     }
 
     private static String detailedStep(JsonNode raw, String instruction) {

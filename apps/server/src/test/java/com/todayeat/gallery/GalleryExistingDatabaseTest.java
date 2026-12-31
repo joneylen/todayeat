@@ -149,6 +149,74 @@ class GalleryExistingDatabaseTest {
         }
     }
 
+    @Test
+    void currentRecognitionAuthorizesCanonicalIngredientAndPublishesInItsOwnKind() throws Exception {
+        String secret = "gallery-development-test-signing-key";
+        String prefix = "cloud://fixture.gallery/todayeat-gallery/";
+        UUID account = UUID.randomUUID();
+        UUID recognition = UUID.randomUUID();
+        String name = "测试食材" + recognition.toString().substring(0, 8);
+        String alias = name + "别名";
+        try (var connection = DriverManager.getConnection(System.getenv("TODAYEAT_DB_URL"),
+                System.getenv("TODAYEAT_DB_USER"), System.getenv("TODAYEAT_DB_PASSWORD"))) {
+            connection.setAutoCommit(false);
+            try {
+                var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+                var gallery = new GalleryRepository(jdbc);
+                var controller = new GalleryController(gallery, "", "", secret, prefix);
+                byte[] user = BinaryValues.uuid(account);
+                byte[] operation = BinaryValues.uuid(recognition);
+                byte[] flow = BinaryValues.uuid(UUID.randomUUID());
+                byte[] ingredient = BinaryValues.uuid(UUID.randomUUID());
+                jdbc.update("INSERT INTO flow(id,user_id,state,last_recognition_id,updated_at) VALUES (?,?,'EDITABLE',?,UTC_TIMESTAMP(3))",
+                        flow, user, operation);
+                jdbc.update("""
+                        INSERT INTO model_operation(id,user_id,flow_id,kind,request_key,input_hash,base_version,state,
+                                                    received_at,deadline,response_at,payload)
+                        VALUES (?,?,?,'RECOGNIZE',?,?,0,'DELIVERED',UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),JSON_ARRAY(?))
+                        """, operation, user, flow, BinaryValues.uuid(UUID.randomUUID()), new byte[32], alias);
+                jdbc.update("INSERT INTO ingredient(id,canonical,seed_version,source,license_note) VALUES (?,?,'fixture','test','test')",
+                        ingredient, name);
+                jdbc.update("INSERT INTO ingredient_alias(match_name,ingredient_id,seed_version) VALUES (?,?,'fixture')",
+                        alias, ingredient);
+                var owner = new MockHttpServletRequest();
+                owner.setAttribute(ApiResponses.ACCOUNT_ID, account);
+                var stranger = new MockHttpServletRequest();
+                stranger.setAttribute(ApiResponses.ACCOUNT_ID, UUID.randomUUID());
+                var lookup = new GalleryController.Lookup("INGREDIENT", List.of(alias, "手工补录项"), null, recognition, null);
+                assertFalse(data(controller.lookup(lookup, stranger)).containsKey("tasks"));
+                var tasks = (List<?>) data(controller.lookup(lookup, owner)).get("tasks");
+                assertEquals(1, tasks.size());
+                var task = assertInstanceOf(GalleryController.Ticket.class, tasks.getFirst());
+                assertEquals("INGREDIENT", task.kind());
+                assertEquals(name, task.name());
+                assertEquals(alias, task.lookupName());
+                jdbc.update("UPDATE model_operation SET response_at=UTC_TIMESTAMP(3)-INTERVAL 30 MINUTE WHERE id=?", operation);
+                assertFalse(data(controller.lookup(lookup, owner)).containsKey("tasks"));
+                jdbc.update("UPDATE model_operation SET response_at=UTC_TIMESTAMP(3) WHERE id=?", operation);
+                jdbc.update("UPDATE flow SET last_recognition_id=NULL WHERE id=?", flow);
+                assertFalse(data(controller.lookup(lookup, owner)).containsKey("tasks"));
+
+                String fileId = prefix + task.key() + "-auto.jpg";
+                var mac = Mac.getInstance("HmacSHA256");
+                mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+                String signed = HexFormat.of().formatHex(mac.doFinal(("auto-receipt\n" + task.key() + "\n" + fileId
+                        + "\ncommons:55\n7").getBytes(StandardCharsets.UTF_8)));
+                var receipt = new GalleryController.Receipt(fileId, "commons:55", 7, signed);
+                var receipts = List.of(new GalleryController.AutoReceipt(name, receipt));
+                assertEquals(ApiError.INVALID_INPUT, assertThrows(ApiException.class,
+                        () -> controller.lookup(new GalleryController.Lookup("RECIPE", List.of(name), null, receipts), owner)).error());
+                var publish = new GalleryController.Lookup("INGREDIENT", List.of(name), null, receipts);
+                controller.lookup(publish, owner);
+                controller.lookup(publish, owner);
+                assertEquals(Map.of("items", List.of(new GalleryController.Hit(alias, fileId))), data(controller.lookup(lookup, stranger)));
+                assertNull(gallery.findPublished("RECIPE", name));
+            } finally {
+                connection.rollback();
+            }
+        }
+    }
+
     private static Map<?, ?> data(Object result) {
         return (Map<?, ?>) ((ApiResponses.Success<?>) ((ResponseEntity<?>) result).getBody()).data();
     }

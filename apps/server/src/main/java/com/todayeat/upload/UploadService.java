@@ -64,10 +64,18 @@ public class UploadService {
     }
 
     Receipt upload(UUID user, UUID flow, Supplier<MultipartFile> part) {
+        return receive(user, flow, () -> ImageValidation.validate(part.get()));
+    }
+
+    Receipt uploadBytes(UUID user, UUID flow, String filename, String contentType, byte[] bytes) {
+        return receive(user, flow, () -> ImageValidation.validateBytes(filename, contentType, bytes));
+    }
+
+    private Receipt receive(UUID user, UUID flow, Supplier<ImageValidation.ValidImage> validator) {
         owned(user, flow, false);
         try {
             var prior = checkAccepting(user, flow, false);
-            var image = ImageValidation.validate(part.get());
+            var image = validator.get();
             if (prior != null) {
                 return replay(prior, image);
             }

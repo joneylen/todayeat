@@ -54,7 +54,8 @@ export class SessionState {
         this.entry = {
           status: 'failed',
           title: '登录失败',
-          description: invalid ? '登录已失效，请重新登录。' : '暂时无法登录，请稍后重试。'
+          description: (error instanceof LoginError && error.description) ||
+            (invalid ? '登录已失效，请重新登录。' : '暂时无法登录，请稍后重试。')
         }
       }
     }

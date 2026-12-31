@@ -9,20 +9,29 @@ const localPreview = process.argv.includes('--local-preview')
 const phonePreview = process.argv.includes('--phone-preview')
 const testBuild = process.argv.includes('--test')
 const evalBuild = process.argv.includes('--eval')
-if (phonePreview && (localPreview || testBuild || evalBuild || process.env.TODAYEAT_MINIAPP_LOCAL_SESSION)) {
+const cloudRunBuild = process.argv.includes('--cloud')
+const cloudRunEnvId = 'todayeat-d7ggt4eagb2b40415'
+const cloudRunService = 'todayeat-server'
+const cloudRunApiBase = 'https://todayeat-server-377033-11-1586954990.sh.run.tcloudbase.com/api/v1'
+const cloudRunBusinessEnvId = 'todayeat-dev-d8goa4p68ec12693a'
+const cloudRunAppId = 'wx3d07daa33a436854'
+if (cloudRunBuild && (localPreview || phonePreview || testBuild || evalBuild || process.env.TODAYEAT_MINIAPP_LOCAL_SESSION)) {
+  throw new Error('Cloud run build requires its own build configuration')
+}
+if (phonePreview && (localPreview || testBuild || evalBuild || cloudRunBuild || process.env.TODAYEAT_MINIAPP_LOCAL_SESSION)) {
   throw new Error('Phone preview requires its own build configuration')
 }
-if (evalBuild && (localPreview || testBuild || phonePreview)) {
+if (evalBuild && (localPreview || testBuild || phonePreview || cloudRunBuild)) {
   throw new Error('Eval verification requires its own build configuration')
 }
-const defaultOutput = testBuild ? 'target/test' : phonePreview ? 'target/phone-preview' : evalBuild ? 'target/eval' : 'miniprogram'
+const defaultOutput = testBuild ? 'target/test' : phonePreview ? 'target/phone-preview' : evalBuild ? 'target/eval' : cloudRunBuild ? 'target/cloud' : 'miniprogram'
 const outputName = process.env.TODAYEAT_MINIAPP_OUTPUT ?? defaultOutput
 if (outputName !== 'miniprogram' && !/^target\/[a-z][a-z0-9-]*$/.test(outputName)) {
   throw new Error('Miniapp output must be miniprogram or a named directory under target')
 }
 const output = path.resolve(__dirname, '..', outputName)
 const base = process.env.TODAYEAT_MINIAPP_API_BASE ?? (localPreview ? 'http://127.0.0.1:18080/api/v1' : '')
-const appid = process.env.TODAYEAT_MINIAPP_APP_ID ?? 'touristappid'
+const appid = process.env.TODAYEAT_MINIAPP_APP_ID ?? (cloudRunBuild ? cloudRunAppId : 'touristappid')
 const localSession = process.env.TODAYEAT_MINIAPP_LOCAL_SESSION ?? (localPreview ? 'approved' : '')
 if (phonePreview) {
   const url = new URL(base)
@@ -56,8 +65,10 @@ if (evalBuild && (!storedEval.enabled || !storedEval.cloudbaseEnvId)) {
   throw new Error('Eval build requires enabled true and cloudbaseEnvId in apps/miniapp/config/cloudbase-eval.local.json')
 }
 const evalConfig = evalBuild ? storedEval : { enabled: false, cloudbaseEnvId: '' }
-const businessCloud = (phonePreview || localPreview) && storedEval.enabled && storedEval.cloudbaseEnvId
-  ? storedEval : { enabled: false, cloudbaseEnvId: '' }
+const businessCloud = cloudRunBuild
+  ? { enabled: true, cloudbaseEnvId: cloudRunBusinessEnvId }
+  : (phonePreview || localPreview) && storedEval.enabled && storedEval.cloudbaseEnvId
+    ? storedEval : { enabled: false, cloudbaseEnvId: '' }
 
 execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), '-p',
   path.resolve(__dirname, '../tsconfig.json'), '--outDir', output], { stdio: 'inherit' })
@@ -140,7 +151,13 @@ fs.writeFileSync(path.join(output, 'services/environment.js'),
   `exports.evalEnabled = ${JSON.stringify(evalConfig.enabled)}\n` +
   `exports.cloudbaseEnvId = ${JSON.stringify(evalBuild ? evalConfig.cloudbaseEnvId : businessCloud.cloudbaseEnvId)}\n` +
   `exports.cloudbaseBusinessEnabled = ${JSON.stringify(businessCloud.enabled)}\n` +
-  `exports.cloudbaseFunctionName = ${JSON.stringify(businessCloud.enabled ? 'todayeatModel' : '')}\n`)
+  `exports.cloudbaseFunctionName = ${JSON.stringify(businessCloud.enabled ? 'todayeatModel' : '')}\n` +
+  (cloudRunBuild
+    ? `exports.cloudRunEnabled = true\n` +
+      `exports.cloudRunEnvId = ${JSON.stringify(cloudRunEnvId)}\n` +
+      `exports.cloudRunService = ${JSON.stringify(cloudRunService)}\n` +
+      `exports.cloudRunApiBase = ${JSON.stringify(cloudRunApiBase)}\n`
+    : ''))
 if (businessCloud.enabled) {
   const cloudRoot = path.join(output, 'cloudfunctions')
   fs.cpSync(path.resolve(__dirname, '../cloudfunctions'), cloudRoot, { recursive: true })

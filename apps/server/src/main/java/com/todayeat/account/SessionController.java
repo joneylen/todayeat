@@ -17,10 +17,12 @@ class SessionController {
     static final String PATH = "/api/v1/sessions";
     private final SessionService sessions;
     private final MeterRegistry metrics;
+    private final CloudRunProperties cloudRun;
 
-    SessionController(SessionService sessions, MeterRegistry metrics) {
+    SessionController(SessionService sessions, MeterRegistry metrics, CloudRunProperties cloudRun) {
         this.sessions = sessions;
         this.metrics = metrics;
+        this.cloudRun = cloudRun;
     }
 
     @PostMapping(path = PATH, consumes = "application/json", produces = "application/json")
@@ -31,7 +33,9 @@ class SessionController {
                     || payload.path("code").stringValue().isBlank()) {
                 throw ApiError.INVALID_INPUT.exception();
             }
-            var issued = sessions.login(payload.path("code").stringValue());
+            String openid = trustedOpenid(request);
+            var issued = openid != null ? sessions.loginWithOpenid(openid)
+                    : sessions.login(payload.path("code").stringValue());
             count("OK");
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .body(new ApiResponses.Success<>("OK", ApiResponses.requestId(request), issued));
@@ -42,6 +46,18 @@ class SessionController {
             count(ApiError.SERVICE_UNAVAILABLE.name());
             throw failure;
         }
+    }
+
+    private String trustedOpenid(HttpServletRequest request) {
+        if (!cloudRun.openidLoginEnabled() || request.getHeader("X-WX-SOURCE") == null) {
+            return null;
+        }
+        String expectedAppid = cloudRun.expectedAppid();
+        if (!expectedAppid.isEmpty() && !expectedAppid.equals(request.getHeader("X-WX-APPID"))) {
+            return null;
+        }
+        String openid = request.getHeader("X-WX-OPENID");
+        return openid == null || openid.isBlank() ? null : openid.strip();
     }
 
     private void count(String outcome) {

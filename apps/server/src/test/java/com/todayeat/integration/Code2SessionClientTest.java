@@ -35,7 +35,7 @@ class Code2SessionClientTest {
         server.start();
         try {
             var props = new SessionProperties("fixture-app", "synthetic&test-secret",
-                    "1:" + Base64.getEncoder().encodeToString(new byte[32]), 1, false, null);
+                    "1:" + Base64.getEncoder().encodeToString(new byte[32]), 1, false, false, null);
             var client = new Code2SessionClient(HttpClient.newHttpClient(), json, props,
                     URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/sns/jscode2session"));
             assertThat(client.exchange("a+b&c")).isEqualTo("synthetic-open-id");

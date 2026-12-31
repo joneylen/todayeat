@@ -4,10 +4,10 @@
     <text>确认食材</text>
   </view>
 
-  <view class="content {{editable || checking ? 'with-footer' : ''}}">
+  <view class="content {{editable || checking || generating ? 'with-footer' : ''}} {{generating || (checking && message) ? 'with-footer-status' : ''}}">
     <view wx:if="{{editable}}" class="title">识别到 {{items.length}} 种食材</view>
-    <view wx:if="{{busy}}" class="status">{{busy}}</view>
-    <view wx:if="{{message}}" class="status">{{message}}</view>
+    <view wx:if="{{busy && !generating && !checking}}" class="status">{{busy}}</view>
+    <view wx:if="{{message && !checking}}" class="status">{{message}}</view>
 
     <block wx:if="{{editable}}">
       <view wx:if="{{items.length}}" class="ingredient-card">
@@ -40,8 +40,9 @@
     <button class="reselect" bindtap="reselect" disabled="{{!!busy}}">重新选图</button>
   </view>
 
-  <view wx:if="{{editable || checking}}" class="footer">
-    <button wx:if="{{checking}}" class="primary" bindtap="check" disabled="{{!!busy}}">核对上次结果</button>
+  <view wx:if="{{editable || checking || generating}}" class="footer">
+    <view wx:if="{{generating || (checking && message)}}" class="footer-status">{{generating ? busy : message}}</view>
+    <button wx:if="{{checking}}" class="primary" bindtap="check" disabled="{{!!busy}}">{{busy || '核对上次结果'}}</button>
     <button wx:else class="primary" bindtap="generate" disabled="{{!items.length || !!busy || limited}}">
       <view class="pot" aria-hidden="true"></view>生成菜谱
     </button>

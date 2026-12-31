@@ -6,6 +6,9 @@ type Hit = {name: string; fileId: string}
 type Images = Record<string, string>
 type LookupResponse = {items: Hit[]; tasks?: GalleryTask[]}
 const pendingPhotos = new Map<string, Promise<string | undefined>>()
+const queuedPhotos: (() => void)[] = []
+const MAX_PHOTO_REQUESTS = 3
+let activePhotos = 0
 
 async function resolveImages(items: Hit[], names: string[]): Promise<Images> {
   if (!items.length) return {}
@@ -30,7 +33,18 @@ async function enrich(token: string, task: GalleryTask): Promise<string | undefi
 function acquireOnce(token: string, task: GalleryTask): Promise<string | undefined> {
   const existing = pendingPhotos.get(task.key)
   if (existing) return existing
-  const pending = enrich(token, task).finally(() => pendingPhotos.delete(task.key))
+  const pending = new Promise<string | undefined>((resolve, reject) => {
+    const start = () => {
+      activePhotos++
+      const request = task.expires * 1000 <= Date.now() ? Promise.resolve(undefined) : enrich(token, task)
+      void request.then(resolve, reject).finally(() => {
+        activePhotos--
+        queuedPhotos.shift()?.()
+      })
+    }
+    if (activePhotos < MAX_PHOTO_REQUESTS) start()
+    else queuedPhotos.push(start)
+  }).finally(() => pendingPhotos.delete(task.key))
   pendingPhotos.set(task.key, pending)
   return pending
 }
@@ -40,6 +54,7 @@ async function lookup(token: string, kind: Kind, names: string[], sourceId?: str
   const source = sourceId && (kind === 'RECIPE' ? {resultId: sourceId} : {recognitionId: sourceId})
   const {items, tasks} = await request<LookupResponse>(token, 'POST', '/gallery/lookup',
     {kind, names, ...(source || {})}, undefined, 6000)
+  const published = resolveImages(items, names)
   for (const task of tasks ?? []) {
     const displayName = task.lookupName ?? task.name
     if (sourceId && task.kind === kind && names.includes(displayName)) {
@@ -48,7 +63,7 @@ async function lookup(token: string, kind: Kind, names: string[], sourceId?: str
       }).catch(() => undefined)
     }
   }
-  return resolveImages(items, names)
+  return published
 }
 
 export class GalleryBinding {

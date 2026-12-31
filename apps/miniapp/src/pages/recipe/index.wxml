@@ -1,16 +1,14 @@
 <view class="screen">
   <view class="nav" style="padding-top: {{navTop}}px; height: {{navHeight}}px;">
-    <button class="back" bindtap="edit" disabled="{{!!busy || checking}}" aria-label="返回修改食材"><view class="chevron"></view></button>
+    <button class="back" bindtap="edit" disabled="{{!!busy || (checking && !!recipe)}}" aria-label="返回修改食材"><view class="chevron"></view></button>
     <text>今日菜谱</text>
   </view>
 
-  <view class="content {{recipe ? 'with-footer' : ''}}">
-    <view wx:if="{{busy}}" class="status">{{busy}}</view>
-    <view wx:if="{{message}}" class="status">{{message}}</view>
-
-    <block wx:if="{{recipe}}">
-      <scroll-view class="dish-scroll" scroll-x scroll-with-animation scroll-into-view="dish-{{selectedIndex}}">
-        <view class="dish-list">
+  <view class="content {{!generating ? 'with-footer' : ''}}">
+    <scroll-view wx:if="{{recipe || placeholderDishes.length}}" class="dish-scroll" scroll-x scroll-with-animation
+      scroll-into-view="{{recipe ? 'dish-' + selectedIndex : ''}}">
+      <view class="dish-list">
+        <block wx:if="{{recipe}}">
           <button wx:for="{{dishes}}" wx:key="name" id="dish-{{index}}"
             class="dish-choice {{index === selectedIndex ? 'dish-selected' : ''}}" data-index="{{index}}"
             bindtap="selectDish" disabled="{{!!busy || checking}}" aria-label="{{item.name}}{{index === selectedIndex ? '，已选中' : ''}}">
@@ -21,38 +19,73 @@
             </view>
             <text class="dish-label">{{item.name}}</text>
           </button>
-        </view>
-      </scroll-view>
-      <view wx:if="{{images[recipe.name]}}" class="dish-placeholder" aria-role="img" aria-label="{{recipe.name}}，成品配图">
-        <image class="dish-image" mode="aspectFill" src="{{images[recipe.name]}}" data-name="{{recipe.name}}" data-url="{{images[recipe.name]}}" binderror="dishImageError" />
+        </block>
+        <block wx:else>
+          <view wx:for="{{placeholderDishes}}" wx:key="*this" class="dish-choice skeleton-choice" aria-hidden="true">
+            <view class="dish-thumbnail skeleton"></view>
+            <view class="skeleton skeleton-label"></view>
+          </view>
+        </block>
       </view>
-      <view wx:else class="dish-placeholder" aria-role="img" aria-label="厨房食材默认配图">
-        <image class="dish-image" mode="aspectFill" src="/assets/recipe-default.jpg" />
-        <text class="default-caption">默认配图</text>
-      </view>
-      <view class="title">{{recipe.name}}</view>
+    </scroll-view>
+    <view wx:if="{{recipe && images[recipe.name]}}" class="dish-placeholder" aria-role="img" aria-label="{{recipe.name}}，成品配图">
+      <image class="dish-image" mode="aspectFill" src="{{images[recipe.name]}}" data-name="{{recipe.name}}" data-url="{{images[recipe.name]}}" binderror="dishImageError" />
+    </view>
+    <view wx:else class="dish-placeholder" aria-role="img" aria-label="厨房食材默认配图">
+      <image class="dish-image" mode="aspectFill" src="/assets/recipe-default.jpg" />
+      <text class="default-caption">默认配图</text>
+    </view>
+    <view wx:if="{{status}}" class="status" aria-role="status">
+      <view wx:if="{{busy}}" class="status-dot" aria-hidden="true"></view>
+      <text>{{status}}</text>
+    </view>
+
+    <block wx:if="{{recipe || placeholderDishes.length}}">
+      <view wx:if="{{recipe}}" class="title">{{recipe.name}}</view>
+      <view wx:else class="title" aria-hidden="true"><view class="skeleton skeleton-title"></view></view>
 
       <view class="card">
         <view class="section">配料<view class="dot"></view></view>
-        <view wx:if="{{ingredients}}" class="line">{{ingredients}}</view>
-        <view wx:if="{{pantry}}" class="line pantry">需自备：{{pantry}}</view>
+        <block wx:if="{{recipe}}">
+          <view wx:if="{{ingredients}}" class="line">{{ingredients}}</view>
+          <view wx:if="{{pantry}}" class="line pantry">需自备：{{pantry}}</view>
+          <view wx:if="{{seasonings}}" class="line">调味料：{{seasonings}}</view>
+        </block>
+        <view wx:else class="skeleton-lines" aria-hidden="true">
+          <view class="skeleton skeleton-line"></view>
+          <view class="skeleton skeleton-line"></view>
+        </view>
       </view>
 
       <view class="card">
         <view class="section">烹饪步骤<view class="dot"></view></view>
-        <view wx:for="{{recipe.steps}}" wx:key="index" class="step">
-          <text class="step-number">{{index + 1}}.</text><text>{{item.text}}</text>
+        <block wx:if="{{recipe}}">
+          <view wx:for="{{cookingSteps}}" wx:key="index" class="step">
+            <text class="step-number">{{index + 1}}.</text>
+            <view class="step-body">
+              <text>{{item.text}}</text>
+              <view wx:if="{{item.seasoningAmounts}}" class="step-seasoning">调味用量：{{item.seasoningAmounts}}</view>
+            </view>
+          </view>
+        </block>
+        <view wx:else class="skeleton-lines" aria-hidden="true">
+          <view class="skeleton skeleton-line"></view>
+          <view class="skeleton skeleton-line"></view>
+          <view class="skeleton skeleton-line"></view>
         </view>
       </view>
     </block>
   </view>
 
-  <view wx:if="{{recipe}}" class="footer">
+  <view wx:if="{{visible && !generating}}" class="footer">
+    <button wx:if="{{!recipe && (checking || canGenerate)}}" class="secondary" bindtap="edit" disabled="{{!!busy}}">修改食材</button>
     <button wx:if="{{checking}}" class="primary check" bindtap="check" disabled="{{!!busy}}">核对上次结果</button>
-    <block wx:else>
+    <block wx:elif="{{recipe}}">
       <button class="secondary" bindtap="replace" disabled="{{!!busy || limited}}"><text class="swap" aria-hidden="true">⇄</text>换一道</button>
       <button class="secondary" bindtap="refreshMenu" disabled="{{!!busy || limited}}">换一批菜</button>
       <button class="primary" bindtap="save" disabled="{{!!busy || saved}}"><view class="bookmark" aria-hidden="true"></view>{{saved ? '已保存' : '保存菜谱'}}</button>
     </block>
+    <button wx:elif="{{canGenerate}}" class="primary check" bindtap="retry" disabled="{{!!busy || limited}}">重新生成</button>
+    <button wx:else class="primary check" bindtap="edit" disabled="{{!!busy}}">返回确认食材</button>
   </view>
 </view>

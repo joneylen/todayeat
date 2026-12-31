@@ -6,7 +6,7 @@ export type LoginFailure =
   | 'INTERNAL_ACCESS_DENIED'
 
 export class LoginError extends Error {
-  constructor(readonly code: LoginFailure) {
+  constructor(readonly code: LoginFailure, readonly description?: string) {
     super(code)
   }
 }

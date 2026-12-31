@@ -19,7 +19,6 @@ function validTicket(ticket, secret, now, automatic = false) {
       || !['INGREDIENT', 'RECIPE'].includes(ticket.kind) || typeof ticket.name !== 'string'
       || !NAME.test(ticket.name) || !Number.isSafeInteger(ticket.expires)
       || ticket.expires <= Math.floor(now / 1000) || ticket.expires > Math.floor(now / 1000) + 300) return false
-  if (automatic && ticket.kind !== 'RECIPE') return false
   const identity = [ticket.kind, ticket.name].join('\n')
   if (createHash('sha256').update(identity).digest('hex') !== ticket.key) return false
   const expected = signature(secret, [automatic ? 'auto-ticket' : 'ticket', ticket.key, identity, ticket.expires].join('\n'))
@@ -58,13 +57,13 @@ async function run(ticket, config, deps) {
   if (!automatic && !verifiedBatch) {
     return {ok: false, code: 'FREE_QUOTA_UNVERIFIED'}
   }
-  if (ticket.kind === 'INGREDIENT' && !config.reference?.startsWith('data:image/jpeg;base64,')) {
+  if (!automatic && ticket.kind === 'INGREDIENT' && !config.reference?.startsWith('data:image/jpeg;base64,')) {
     return {ok: false, code: 'REFERENCE_UNCONFIGURED'}
   }
   // The storage conditional write is the durable, cross-invocation claim.
   const claimed = await deps.insert(claimPath, {time: now})
   if (!claimed) return done()
-  const web = automatic ? await deps.findWeb(ticket.name).catch(() => undefined) : undefined
+  const web = automatic ? await deps.findWeb(ticket.name, ticket.kind).catch(() => undefined) : undefined
   if (!web && automatic && config.autoModelEnabled === false) return {ok: false, code: 'IMAGE_MODEL_DISABLED'}
   const acquired = web || await generatePhoto(ticket, config, deps)
   if (acquired.code) return {ok: false, ...acquired}
@@ -85,12 +84,13 @@ async function generatePhoto(ticket, config, deps) {
   const subject = ticket.kind === 'INGREDIENT'
     ? '单品食材商品图。只出现名称所指的一种食材，无摆盘点缀、配菜、装饰叶、包装、调味料和其他物品'
     : '中国家常菜烹饪完成后的写真，一盘成品，忠实呈现这道菜特有的食材形态、刀工与烹调颜色'
-  const style = ticket.kind === 'INGREDIENT'
+  const hasReference = ticket.kind === 'INGREDIENT' && config.reference?.startsWith('data:image/jpeg;base64,')
+  const style = hasReference
     ? '。参考图仅用于布光、布景与构图，最终只保留目标单品，不能复制参考图中的食材' : ''
   const detail = ticket.kind === 'INGREDIENT' ? INGREDIENT_DETAILS.get(ticket.name) : undefined
   const content = [{type: 'text', text: subject + '。主题名称：' + ticket.name
     + '。自然光，主体居中' + style + (detail ? '。' + detail : '') + '。'}]
-  if (ticket.kind === 'INGREDIENT') {
+  if (hasReference) {
     content.push({type: 'image_url', image_url: {url: config.reference}})
   }
   const response = await deps.generate({

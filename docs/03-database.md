@@ -94,3 +94,5 @@ CHG-033 沿用 TBL-008 和 TBL-009 的 JSON 字段及结构。待交付结果正
 `gallery_image_name`（007，`007-gallery-alias.sql`）保存一张图库记录除主名外的别名：`image_key`、`kind`、`name`（NFC 规范化、最长 64 字符）、`created_at`；主键 `(image_key, name)` 保证同图重挂同名幂等，唯一键 `(kind, name)` 保证同一类别下一个名称只指向一张图。应用层在设置别名与提交新图主名时同时校验不得与另一张图的主名或别名冲突；`gallery_image.name` 保留为主名。查图按 `kind` 隔离并只返回 `PUBLISHED`。首版同义词清单在 `apps/server/src/main/resources/db/seed/gallery-aliases.json`，由服务端 `seed-gallery` 命令（`GalleryAliasSeed`）幂等写入现有库；清单覆盖现有 60 张图，共 125 条别名，无常见别名的白萝卜、冬瓜、牛肉保留空列表。
 
 CHG-036 自动补图凭据使用不同签名用途，入库仅插入缺失的 `RECIPE` 并置 `PUBLISHED`。网上照片的 `provider_request_id` 保存 `commons:<页面ID>` 以追溯来源。云存储按图片键保留自动补图占用及结果，客户端回执丢失后可在下次打开时找回同一张图。现有批次的手工状态转换继续适用。
+
+CHG-037 同样为缺失且符合识别范围的 `INGREDIENT` 自动发布。食材名使用现有字典，类别参与图库键和回执校验，同名菜谱与食材图各自占用和发布。

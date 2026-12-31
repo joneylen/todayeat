@@ -147,8 +147,11 @@ exports.main = async (event, context) => {
       timeout: remaining
     })
     const model = userCloud.ai().createModel('cloudbase')
-    const request = { model: modelName, messages: [{ role: 'user', content }] }
-    if (recognizing) request.thinking = { type: 'disabled' }
+    const request = {
+      model: modelName,
+      messages: [{ role: 'user', content }],
+      thinking: { type: 'disabled' }
+    }
     let timer
     const response = await Promise.race([
       model.generateText(request),

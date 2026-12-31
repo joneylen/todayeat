@@ -58,11 +58,11 @@ test('uses the remaining ticket deadline for a user-scoped fast recognition requ
   assert.ok(config.timeout > 15_000 && config.timeout <= 27_500)
 })
 
-test('uses deepseek-v4.1-flash for generate, retry and replace tasks', async () => {
+test('uses deepseek-v4.1-flash without thinking for generate, retry and replace tasks', async () => {
   for (const kind of ['GENERATE', 'RETRY', 'REPLACE']) {
     const run = harness(async request => {
       assert.equal(request.model, 'deepseek-v4.1-flash')
-      assert.equal(request.thinking, undefined)
+      assert.equal(request.thinking.type, 'disabled')
       assert.match(request.messages[0].content, /最终清单：鸡蛋/)
       return { text: '{"name":"煎蛋","ingredients":[{"key":"egg","name":"鸡蛋","role":"MAIN","amount":"2 个"}],"steps":[{"method":"FRY","ingredientKeys":["egg"]}]}' }
     }, kind)
@@ -151,13 +151,16 @@ test('rejects a tampered menu context before calling the model', async () => {
 })
 
 test('signs an SDK read timeout as TIMEOUT and never calls the model again', async () => {
-  let attempts = 0
-  const run = harness(async () => {
-    attempts++
-    throw Object.assign(new Error('request timeout'), { code: 'ESOCKETTIMEDOUT' })
-  })
-  const reply = await run.run()
-  assert.equal(reply.result.failure, 'TIMEOUT')
-  assert.equal(reply.result.output, null)
-  assert.equal(attempts, 1)
+  for (const kind of ['RECOGNIZE', 'GENERATE']) {
+    let attempts = 0
+    const run = harness(async () => {
+      attempts++
+      throw Object.assign(new Error('request timeout'), { code: 'ESOCKETTIMEDOUT' })
+    }, kind)
+    const reply = await run.run()
+    assert.equal(reply.result.failure, 'TIMEOUT')
+    assert.equal(reply.result.output, null)
+    assert.equal(reply.result.signature, hmac(secret, taskHelpers.resultCanonical(reply.result)))
+    assert.equal(attempts, 1)
+  }
 })

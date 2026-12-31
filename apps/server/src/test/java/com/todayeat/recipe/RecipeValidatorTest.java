@@ -171,6 +171,33 @@ class RecipeValidatorTest {
     }
 
     @Test
+    void confirmedDressingStaysAWholeIngredientInMenuNamesAndSteps() {
+        var validator = validator();
+        var candidate = JSON.readTree("""
+                {"dishes":[{"name":"油醋汁拌生菜","method":"MIX","ingredients":[
+                  {"key":"lettuce","name":"生菜","role":"MAIN","amount":"1棵"},
+                  {"key":"dressing","name":"油醋汁","role":"SEASONING","amount":"1勺"}],
+                  "steps":[{"action":"RINSE","ingredientKeys":["lettuce"]},
+                    {"action":"MIX","ingredientKeys":["lettuce","dressing"]}]}]}
+                """);
+        var confirmed = List.of("生菜", "油醋汁");
+        var recipe = validator.replacement(candidate, confirmed, "d1");
+        assertThat(recipe.ingredients().get(1)).isEqualTo(
+                new RecipeValidator.Ingredient("dressing", "油醋汁", "MAIN", "1勺", false));
+        assertThat(recipe.steps().getLast().text()).isEqualTo("将生菜、油醋汁拌匀。");
+        assertThat(recipe.pantry()).isEmpty();
+
+        var missingDressing = assertThrows(RecipeValidator.Invalid.class,
+                () -> validator.replacement(candidate, List.of("生菜"), "d1"));
+        assertThat(missingDressing.category).isEqualTo("ELIGIBILITY");
+
+        ((ObjectNode) candidate.path("dishes").get(0)).put("name", "油醋汁拌生菜加醋");
+        var unlistedVinegar = assertThrows(RecipeValidator.Invalid.class,
+                () -> validator.replacement(candidate, confirmed, "d1"));
+        assertThat(unlistedVinegar.category).isEqualTo("TEXT_REFERENCE");
+    }
+
+    @Test
     void allDinerRangesAreHardBoundsAndDishNamesAreUnique() {
         var validator = validator();
         var dish = JSON.readTree("""
@@ -267,6 +294,7 @@ class RecipeValidatorTest {
         List<String[]> rows = List.of(
                 new String[]{"盐", "盐", "true"},
                 new String[]{"食用油", "食用油", "true"},
+                new String[]{"醋", "醋", "true"},
                 new String[]{"酱油", "酱油", "true"},
                 new String[]{"生抽", "酱油", "true"},
                 new String[]{"老抽", "酱油", "true"});

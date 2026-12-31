@@ -4,3 +4,7 @@ export const evalEnabled = false
 export const cloudbaseEnvId = ''
 export const cloudbaseBusinessEnabled = false
 export const cloudbaseFunctionName = ''
+export const cloudRunEnabled = false
+export const cloudRunEnvId = ''
+export const cloudRunService = ''
+export const cloudRunApiBase = ''

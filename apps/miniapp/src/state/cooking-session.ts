@@ -5,6 +5,11 @@ let cooking: Cooking | undefined
 
 export function currentCooking(): Cooking | undefined {
   if (!image || !token) return undefined
-  if (cooking?.image !== image) cooking = new Cooking(image, token, returnToEntry, Date.now, undefined, imagePath)
+  if (cooking?.image !== image) {
+    const sourceImage = image
+    cooking = new Cooking(sourceImage, token, notice => {
+      if (image === sourceImage) returnToEntry(notice)
+    }, Date.now, undefined, imagePath)
+  }
   return cooking
 }

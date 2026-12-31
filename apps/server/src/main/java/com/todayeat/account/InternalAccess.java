@@ -14,12 +14,15 @@ class InternalAccess {
 
     InternalAccess(SessionProperties properties) {
         this.properties = properties;
-        if (properties.internalAccessEnabled()) {
+        if (!properties.internalAccessOpen() && properties.internalAccessEnabled()) {
             readAllowlist();
         }
     }
 
     void requireApproved(UUID accountId) {
+        if (properties.internalAccessOpen()) {
+            return;
+        }
         if (!properties.internalAccessEnabled() || !readAllowlist().contains(accountId)) {
             throw ApiError.INTERNAL_ACCESS_DENIED.exception();
         }

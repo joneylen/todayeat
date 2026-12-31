@@ -46,8 +46,8 @@ function fixture(kind = 'RECIPE', name = '酸辣土豆丝') {
   return {ticket, config, deps, store, calls: () => calls}
 }
 
-function automaticFixture() {
-  const f = fixture()
+function automaticFixture(kind, name) {
+  const f = fixture(kind, name)
   const ticket = f.ticket
   ticket.signature = createHmac('sha256', f.config.secret)
     .update(['auto-ticket', ticket.key, ticket.kind, ticket.name, ticket.expires].join('\n')).digest('hex')
@@ -160,4 +160,44 @@ test('Commons limits automatic picks to a matching CC0 photo on the official fil
     format: bytes => bytes.length ? 'jpg' : undefined
   })
   assert.equal(result.requestId, 'commons:3')
+})
+
+test('automatic ingredients check the web first and retain the single-ingredient model fallback', async () => {
+  const web = automaticFixture('INGREDIENT', '柠檬')
+  web.config.reference = undefined
+  web.deps.findWeb = async (name, kind) => {
+    assert.equal(name, '柠檬')
+    assert.equal(kind, 'INGREDIENT')
+    return {requestId: 'commons:72', bytes: await web.deps.download()}
+  }
+  const [first, second] = await Promise.all([run(web.ticket, web.config, web.deps), run(web.ticket, web.config, web.deps)])
+  assert.equal((first.ok ? first : second).receipt.requestId, 'commons:72')
+  assert.equal(web.calls(), 0)
+  const fallback = automaticFixture('INGREDIENT', '红枣')
+  const response = await run(fallback.ticket, fallback.config, fallback.deps)
+  assert.equal(response.ok, true)
+  assert.equal(fallback.calls(), 1)
+})
+
+test('Commons ingredient lookup prefers matching produce and excludes a dish with the same category', async () => {
+  const license = {value: 'http://creativecommons.org/publicdomain/zero/1.0/deed.en'}
+  const pages = [
+    {pageid: 5, title: 'File:Fried cabbage.jpg', imageinfo: [{mime: 'image/jpeg',
+      thumburl: 'https://thumb.wikimedia.org/fried-cabbage.jpg', extmetadata: {LicenseUrl: license, Categories: {value: 'Cabbage'}}}]},
+    {pageid: 6, title: 'File:Green cabbage.jpg', imageinfo: [{mime: 'image/jpeg',
+      thumburl: 'https://thumb.wikimedia.org/green-cabbage.jpg', extmetadata: {LicenseUrl: license}}]}
+  ]
+  const result = await findCommons('包菜', {
+    kind: 'INGREDIENT',
+    query: async address => {
+      assert.equal(new URL(address).searchParams.get('titles'), 'File:Green cabbage.jpg')
+      return {query: {pages}}
+    },
+    download: async url => {
+      assert.equal(url, 'https://thumb.wikimedia.org/green-cabbage.jpg')
+      return Buffer.from('ffd8ffffd9', 'hex')
+    },
+    format: () => 'jpg'
+  })
+  assert.equal(result.requestId, 'commons:6')
 })

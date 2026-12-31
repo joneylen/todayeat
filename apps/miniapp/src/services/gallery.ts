@@ -5,6 +5,10 @@ type Kind = 'INGREDIENT' | 'RECIPE'
 type Hit = {name: string; fileId: string}
 type Images = Record<string, string>
 type LookupResponse = {items: Hit[]; tasks?: GalleryTask[]}
+const pendingPhotos = new Map<string, Promise<string | undefined>>()
+const queuedPhotos: (() => void)[] = []
+const MAX_PHOTO_REQUESTS = 3
+let activePhotos = 0
 
 async function resolveImages(items: Hit[], names: string[]): Promise<Images> {
   if (!items.length) return {}
@@ -17,25 +21,49 @@ async function resolveImages(items: Hit[], names: string[]): Promise<Images> {
   return images
 }
 
-async function enrich(token: string, task: GalleryTask): Promise<Images> {
+async function enrich(token: string, task: GalleryTask): Promise<string | undefined> {
   const receipt = await acquireGalleryPhoto(task)
-  if (!receipt) return {}
+  if (!receipt) return
   const {items} = await request<LookupResponse>(token, 'POST', '/gallery/lookup', {
-    kind: 'RECIPE', names: [task.name], receipts: [{name: task.name, receipt}]
+    kind: task.kind, names: [task.name], receipts: [{name: task.name, receipt}]
   }, undefined, 6000)
-  return resolveImages(items, [task.name])
+  return (await resolveImages(items, [task.name]))[task.name]
 }
 
-async function lookup(token: string, kind: Kind, names: string[], resultId?: string,
+function acquireOnce(token: string, task: GalleryTask): Promise<string | undefined> {
+  const existing = pendingPhotos.get(task.key)
+  if (existing) return existing
+  const pending = new Promise<string | undefined>((resolve, reject) => {
+    const start = () => {
+      activePhotos++
+      const request = task.expires * 1000 <= Date.now() ? Promise.resolve(undefined) : enrich(token, task)
+      void request.then(resolve, reject).finally(() => {
+        activePhotos--
+        queuedPhotos.shift()?.()
+      })
+    }
+    if (activePhotos < MAX_PHOTO_REQUESTS) start()
+    else queuedPhotos.push(start)
+  }).finally(() => pendingPhotos.delete(task.key))
+  pendingPhotos.set(task.key, pending)
+  return pending
+}
+
+async function lookup(token: string, kind: Kind, names: string[], sourceId?: string,
                       showUpdate?: (images: Images) => void): Promise<Images> {
+  const source = sourceId && (kind === 'RECIPE' ? {resultId: sourceId} : {recognitionId: sourceId})
   const {items, tasks} = await request<LookupResponse>(token, 'POST', '/gallery/lookup',
-    {kind, names, ...(resultId ? {resultId} : {})}, undefined, 6000)
+    {kind, names, ...(source || {})}, undefined, 6000)
+  const published = resolveImages(items, names)
   for (const task of tasks ?? []) {
-    if (kind === 'RECIPE' && resultId && names.includes(task.name)) {
-      void enrich(token, task).then(images => showUpdate?.(images)).catch(() => undefined)
+    const displayName = task.lookupName ?? task.name
+    if (sourceId && task.kind === kind && names.includes(displayName)) {
+      void acquireOnce(token, task).then(url => {
+        if (url) showUpdate?.({[displayName]: url})
+      }).catch(() => undefined)
     }
   }
-  return resolveImages(items, names)
+  return published
 }
 
 export class GalleryBinding {
@@ -50,9 +78,9 @@ export class GalleryBinding {
   }
 
   sync(kind: Kind, source: readonly string[], authorize: ((refresh?: boolean) => Promise<string>) | undefined,
-       show: (images: Images) => void, resultId?: string) {
+       show: (images: Images) => void, sourceId?: string) {
     const names = Array.from(new Set(source))
-    const key = JSON.stringify([kind, names, resultId])
+    const key = JSON.stringify([kind, names, sourceId])
     if (this.key === key) return
     this.key = key
     const revision = ++this.revision
@@ -64,7 +92,7 @@ export class GalleryBinding {
       current = {...current, ...images}
       show(current)
     }
-    void Promise.resolve().then(() => authorize()).then(token => this.load(token, kind, names, resultId, update))
+    void Promise.resolve().then(() => authorize()).then(token => this.load(token, kind, names, sourceId, update))
       .then(update).catch(() => undefined)
   }
 }

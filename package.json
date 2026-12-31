@@ -9,6 +9,7 @@
     "preview:miniapp": "npm run build -w @todayeat/miniapp -- --local-preview",
     "preview:miniapp:phone": "npm run build -w @todayeat/miniapp -- --phone-preview",
     "build:miniapp:eval": "npm run build -w @todayeat/miniapp -- --eval",
+    "build:miniapp:cloud": "npm run build -w @todayeat/miniapp -- --cloud",
     "test:miniapp": "npm run test -w @todayeat/miniapp"
   }
 }

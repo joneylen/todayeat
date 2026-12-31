@@ -77,9 +77,6 @@ exports.main = async (event, context) => {
     const userCloud = cloud.createNewInstance({env: cloud.DYNAMIC_CURRENT_ENV, user: {event, context},
       timeout: automatic ? 120000 : 150000})
     const referencePath = path.join(__dirname, 'ingredient-style.jpg')
-    if (event?.ticket?.kind === 'INGREDIENT' && !fs.existsSync(referencePath)) {
-      return {ok: false, code: 'REFERENCE_UNCONFIGURED'}
-    }
     const result = await run(event?.ticket, {
       secret, automatic,
       autoModelEnabled: env.TODAYEAT_GALLERY_AUTO_IMAGE_ENABLED !== 'false',
@@ -87,7 +84,7 @@ exports.main = async (event, context) => {
       freeUntil: Date.parse(env.TODAYEAT_GALLERY_FREE_UNTIL || ''),
       freeEvidence: env.TODAYEAT_GALLERY_FREE_EVIDENCE,
       retryKeys: (env.TODAYEAT_GALLERY_RETRY_KEYS || '').split(',').filter(key => /^[0-9a-f]{64}$/.test(key)),
-      reference: event?.ticket?.kind === 'INGREDIENT'
+      reference: event?.ticket?.kind === 'INGREDIENT' && fs.existsSync(referencePath)
         ? 'data:image/jpeg;base64,' + fs.readFileSync(referencePath).toString('base64') : undefined,
       recoverOnly: event?.recoverOnly === true
     }, {
@@ -121,14 +118,14 @@ exports.main = async (event, context) => {
         stage = 'MODEL'
         return userCloud.ai().createImageModel('cloudbase').generateImage(input)
       },
-      findWeb: name => {
+      findWeb: (name, kind) => {
         stage = 'COMMONS'
         const headers = {'User-Agent': env.TODAYEAT_GALLERY_COMMONS_USER_AGENT || 'TodayEatGallery/1.0 (WeChat todayeat)'}
         return findCommons(name, {
           query: async url => JSON.parse((await download(url, ['commons.wikimedia.org'],
             {limit: 1024 * 1024, timeout: 4500, headers})).toString('utf8')),
           download: (url, hosts) => download(url, hosts, {timeout: 3500, headers}),
-          format
+          format, kind
         })
       },
       download: url => {

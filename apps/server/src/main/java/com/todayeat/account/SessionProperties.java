@@ -13,11 +13,12 @@ public final class SessionProperties {
     private final Map<Long, byte[]> keys;
     private final long writeVersion;
     private final boolean internalAccessEnabled;
+    private final boolean internalAccessOpen;
     private final Path internalAllowlistPath;
 
     // Lookup keys use comma-separated version:base64 entries. The write version must be among them.
     public SessionProperties(String appId, String appSecret, String lookupKeys, long writeVersion,
-                             boolean internalAccessEnabled, Path internalAllowlistPath) {
+                             boolean internalAccessEnabled, boolean internalAccessOpen, Path internalAllowlistPath) {
         if (appId == null || appId.isBlank() || appId.length() > 64 || appSecret == null || appSecret.isBlank()) {
             throw new IllegalArgumentException("Missing or invalid WeChat application configuration");
         }
@@ -46,6 +47,7 @@ public final class SessionProperties {
         this.keys = Map.copyOf(parsed);
         this.writeVersion = writeVersion;
         this.internalAccessEnabled = internalAccessEnabled;
+        this.internalAccessOpen = internalAccessOpen;
         this.internalAllowlistPath = internalAllowlistPath;
     }
 
@@ -54,5 +56,6 @@ public final class SessionProperties {
     Map<Long, byte[]> keys() { return keys; }
     long writeVersion() { return writeVersion; }
     boolean internalAccessEnabled() { return internalAccessEnabled; }
+    boolean internalAccessOpen() { return internalAccessOpen; }
     Path internalAllowlistPath() { return internalAllowlistPath; }
 }

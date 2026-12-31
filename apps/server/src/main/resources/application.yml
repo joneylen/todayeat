@@ -33,7 +33,13 @@ todayeat:
     lookup-keys: ${TODAYEAT_OPENID_LOOKUP_KEYS}
     write-version: ${TODAYEAT_OPENID_LOOKUP_WRITE_VERSION}
     internal-access-enabled: ${TODAYEAT_INTERNAL_ACCESS_ENABLED:false}
+    internal-access-open: ${TODAYEAT_INTERNAL_ACCESS_OPEN:false}
     internal-allowlist-path: ${TODAYEAT_INTERNAL_ALLOWLIST_PATH:}
   model:
     quota-override-path: ${TODAYEAT_QUOTA_OVERRIDE_PATH:}
     quota-enforcement-enabled: ${TODAYEAT_MODEL_QUOTA_ENFORCEMENT_ENABLED:true}
+  image:
+    directory: ${TODAYEAT_IMAGE_DIRECTORY:}
+  object:
+    cloud-env: ${TODAYEAT_OBJECT_CLOUD_ENV:}
+    bucket: ${TODAYEAT_OBJECT_BUCKET:}

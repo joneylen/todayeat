@@ -148,7 +148,7 @@ class SessionIT {
 
     @Test
     void rotatesTheLookupKeyInPlaceAndDeniesLoginWhenTheSwitchIsOff() throws Exception {
-        var old = new SessionProperties("fixture-app", "synthetic-test-value", "1:" + OLD_KEY, 1, false, null);
+        var old = new SessionProperties("fixture-app", "synthetic-test-value", "1:" + OLD_KEY, 1, false, false, null);
         UUID account = new AccountService(old, accounts, transactions).resolve("synthetic-openid");
         var service = new SessionService(weChat, new AccountService(old, accounts, transactions),
                 new InternalAccess(old), new SessionRepository(jdbc), clock);

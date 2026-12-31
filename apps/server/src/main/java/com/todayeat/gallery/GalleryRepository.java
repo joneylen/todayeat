@@ -89,6 +89,17 @@ class GalleryRepository {
                 """, (row, ignored) -> row.getString(1), BinaryValues.uuid(result), BinaryValues.uuid(account));
     }
 
+    List<String> deliveredIngredientNames(UUID account, UUID recognition) {
+        return db.query("""
+                SELECT ingredient.name FROM model_operation o
+                JOIN flow f ON f.id = o.flow_id AND f.user_id = o.user_id AND f.last_recognition_id = o.id
+                JOIN JSON_TABLE(o.payload, '$[*]' COLUMNS (name VARCHAR(64) PATH '$')) ingredient
+                WHERE o.id = ? AND o.user_id = ? AND o.kind = 'RECOGNIZE' AND o.state = 'DELIVERED'
+                  AND f.state <> 'CLOSED' AND o.response_at > UTC_TIMESTAMP(3) - INTERVAL 30 MINUTE
+                  AND ingredient.name IS NOT NULL
+                """, (row, ignored) -> row.getString(1), BinaryValues.uuid(recognition), BinaryValues.uuid(account));
+    }
+
     Job findPublished(String kind, String name) {
         Job job = findByName(kind, name);
         return job != null && "PUBLISHED".equals(job.state()) ? job : null;
@@ -97,10 +108,10 @@ class GalleryRepository {
     void publishAutomatic(Entry entry, String fileId, String requestId, int elapsed) {
         db.update("""
                 INSERT INTO gallery_image (image_key, kind, name, state, file_id, provider_request_id, elapsed_ms)
-                SELECT ?, 'RECIPE', ?, 'PUBLISHED', ?, ?, ?
-                WHERE NOT EXISTS (SELECT 1 FROM gallery_image_name WHERE kind = 'RECIPE' AND name = ?)
+                SELECT ?, ?, ?, 'PUBLISHED', ?, ?, ?
+                WHERE NOT EXISTS (SELECT 1 FROM gallery_image_name WHERE kind = ? AND name = ?)
                 ON DUPLICATE KEY UPDATE image_key = gallery_image.image_key
-                """, entry.key(), entry.name(), fileId, requestId, elapsed, entry.name());
+                """, entry.key(), entry.kind(), entry.name(), fileId, requestId, elapsed, entry.kind(), entry.name());
     }
 
     AliasState findAliases(String key) {

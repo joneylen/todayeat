@@ -86,12 +86,30 @@ test('云托管独立构建写入运行时标志、AppID 与业务云开发环�
   }), /requires its own build configuration/)
 })
 
-test('本地、预览与评估模式的 environment.js 产物保持原样', () => {
+test('本地、预览与评估模式的 environment.js 产物保持原样', (t) => {
   assert.equal(cloudEnvironment().cloudRunEnabled, undefined)
   const expectedDefault =
     'exports.apiBase = ""\nexports.localLoginCode = ""\nexports.evalEnabled = false\n' +
     'exports.cloudbaseEnvId = ""\nexports.cloudbaseBusinessEnabled = false\nexports.cloudbaseFunctionName = ""\n'
   assert.equal(fs.readFileSync(path.join(miniapp, 'target/test/services/environment.js'), 'utf8'), expectedDefault)
+
+  const target = path.join(miniapp, 'target')
+  fs.mkdirSync(target, { recursive: true })
+  const fixtureRoot = fs.mkdtempSync(path.join(target, 'cloud-regression-'))
+  t.after(() => fs.rmSync(fixtureRoot, { recursive: true, force: true }))
+  for (const input of ['scripts/package-native.cjs', 'tsconfig.json', 'src', 'cloudfunctions']) {
+    fs.cpSync(path.join(miniapp, input), path.join(fixtureRoot, input), {
+      recursive: true,
+      filter: source => path.basename(source) !== 'node_modules'
+    })
+  }
+  const fixtureConfig = path.join(fixtureRoot, 'config')
+  fs.mkdirSync(fixtureConfig)
+  fs.writeFileSync(path.join(fixtureConfig, 'cloudbase-eval.local.json'), JSON.stringify({
+    enabled: true,
+    cloudbaseEnvId: 'todayeat-dev-d8goa4p68ec12693a'
+  }))
+
   const businessTail =
     'exports.cloudbaseEnvId = "todayeat-dev-d8goa4p68ec12693a"\n' +
     'exports.cloudbaseBusinessEnabled = true\nexports.cloudbaseFunctionName = "todayeatModel"\n'
@@ -111,12 +129,12 @@ test('本地、预览与评估模式的 environment.js 产物保持原样', () =
         'exports.cloudbaseBusinessEnabled = false\nexports.cloudbaseFunctionName = ""\n' }
   ]
   for (const mode of modes) {
-    execFileSync(process.execPath, [script, mode.flag], {
-      cwd: miniapp,
+    execFileSync(process.execPath, [path.join(fixtureRoot, 'scripts/package-native.cjs'), mode.flag], {
+      cwd: fixtureRoot,
       env: { ...process.env, TODAYEAT_MINIAPP_OUTPUT: mode.output, ...(mode.env || {}) },
       stdio: 'pipe'
     })
-    const file = path.join(miniapp, mode.output, 'services/environment.js')
+    const file = path.join(fixtureRoot, mode.output, 'services/environment.js')
     assert.equal(fs.readFileSync(file, 'utf8'), mode.expected, mode.flag)
     if (mode.hash) assert.equal(sha256(file), mode.hash, mode.flag)
   }

@@ -2,6 +2,7 @@
 
 | 编号 | 日期 | 变更人 | 类型 | 变更内容 | 原因 | 影响范围 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| CHG-056 | 2027-01-01 | Codex | 修复 | 独立提供云托管构建回归测试所需的 CloudBase 配置夹具 | PR #3 新增的回归测试在 CI 中依赖未提交的开发者本地配置 | 小程序构建回归测试 | Node.js 22.24.0 验证：基线 36 项通过，PR 原提交复现 1 项失败，修复后有无本地配置均通过 47 项 |
 | CHG-055 | 2027-01-01 | Codex（负责人确认） | 运维 | 补齐云托管后端的 `TODAYEAT_GALLERY_CLOUD_KEY` 和 `TODAYEAT_GALLERY_FILE_PREFIX`，沿用既有图库云函数签名与文件目录 | 线上缺少配置，查图接口无法签发自动补图任务 | 云托管 `todayeat-server` 环境变量 | `todayeat-server-015` 已上线，配置回读一致，健康检查 `UP`；负责人自行验证异步补图 |
 | CHG-054 | 2026-12-31 | Grok（负责人确认） | 接口/设计/运维 | 云托管体验版改为官方对象存储上传：小程序用 `wx.cloud.uploadFile` 把原图传到云托管环境并只把 `fileID` 经 `callContainer` 提交；后端用小程序 `access_token` 调用 `/tcb/batchdownloadfile`、`/tcb/uploadfile`、`/tcb/batchdeletefile` 读取、保存和删除对象。本地与预览仍走原 `wx.uploadFile` multipart。不开启「开放接口服务」，避免再次影响 `jscode2session` | 真机体验版无法把云托管默认域名配进 `uploadFile` 合法域名，公网上传被微信拦截并显示「暂时无法提交，请重试。」 | 04、06、10、cloudrun-deploy-guide.md、小程序 flow-api、服务端 upload 与云托管环境变量 | 已部署：后端 `todayeat-server-013` 含对象存储代码，`014` 配置版本在线且健康检查 `UP`；体验版 `1.0.2` 已上传。开发者工具登录后上传番茄图并识别到确认页。负责人反馈真机扫码测试可用 |
 | CHG-053 | 2026-12-31 | CodeBuddy（负责人确认） | 设计/其他 | 新增默认关闭的 `TODAYEAT_INTERNAL_ACCESS_OPEN` 开关：开启时 `InternalAccess` 跳过内测名单校验，所有完成微信登录的账户均可进入业务接口；关闭时保持原名单或拒绝行为，供体验版测试阶段放开权限，正式发布前必须关闭或改回名单模式 | 负责人要求体验测试期不再逐个配置测试人员，后端测试权限全部放开，仅依靠小程序体验成员控制入口 | apps/server SessionProperties/InternalAccess、application.yml、10-deployment-ops.md、云托管环境变量 | 已实现并通过单元测试；云托管 011 含开关代码、012 配置版本已在线，`TODAYEAT_INTERNAL_ACCESS_OPEN=true` 已确认保存，健康检查与登录均正常 |
